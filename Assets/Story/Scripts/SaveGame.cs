@@ -14,7 +14,7 @@ using UnityEngine;
 [Serializable]
 public class SaveGame
 {
-    private const int CurrentVersion = 1;
+    private const int CurrentVersion = 2;
 
     [Serializable]
     public class QuestState

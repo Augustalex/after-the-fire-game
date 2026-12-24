@@ -12,13 +12,15 @@ public class Mood : MonoBehaviour
         Clear,
         Frost,
         Spring,
-        Night
+        Night,
+        /// The night it all began. The haze hides the islands.
+        Midnight
     }
 
     private struct Look
     {
         public Color Fog, Light, Ambient;
-        public float Density, Intensity, Snowfall;
+        public float Density, Intensity, Snowfall, Stars;
     }
 
     private const string MinimapCamera = "MinimapCamera";
@@ -27,6 +29,7 @@ public class Mood : MonoBehaviour
     private Light _sun;
     private Material _sky;
     private ParticleSystem _snowfall;
+    private ParticleSystem _stars;
     private Look _from, _to, _now;
     private float _progress = 1f;
     private float _duration = 1f;
@@ -56,7 +59,12 @@ public class Mood : MonoBehaviour
         Kind.Night => new Look
         {
             Fog = new Color(.22f, .2f, .4f), Density = .012f, Light = new Color(.6f, .65f, 1f), Intensity = .4f,
-            Ambient = new Color(.32f, .32f, .52f)
+            Ambient = new Color(.32f, .32f, .52f), Stars = 1f
+        },
+        Kind.Midnight => new Look
+        {
+            Fog = new Color(.13f, .13f, .3f), Density = .03f, Light = new Color(.62f, .68f, 1f), Intensity = .42f,
+            Ambient = new Color(.34f, .34f, .56f), Stars = 1f
         },
         _ => new Look
         {
@@ -75,6 +83,7 @@ public class Mood : MonoBehaviour
             if (renderer.name == "InvertCube")
                 _sky = renderer.material;
         _snowfall = CreateSnowfall(flake);
+        _stars = CreateStars();
         _now = _from = _to = Get(Kind.Smoke);
         RenderSettings.ambientMode = AmbientMode.Trilight;
         Apply();
@@ -109,12 +118,14 @@ public class Mood : MonoBehaviour
         _from = _now;
         _to = Get(kind);
         _progress = 0f;
-        _duration = Story.Instance.Restoring ? .01f : seconds;
+        _duration = Story.Instance.Restoring ? .01f : Mathf.Max(.01f, seconds);
+        if (seconds <= 0f) Update();
     }
 
     private void Update()
     {
         if (_snowfall && Camera.main) _snowfall.transform.position = Camera.main.transform.position + Vector3.up * 12f;
+        if (_stars && Camera.main) _stars.transform.position = Camera.main.transform.position;
         if (_progress >= 1f) return;
         _progress = Mathf.Min(1f, _progress + Time.deltaTime / _duration);
         var t = Mathf.SmoothStep(0f, 1f, _progress);
@@ -122,7 +133,8 @@ public class Mood : MonoBehaviour
         {
             Fog = Color.Lerp(_from.Fog, _to.Fog, t), Light = Color.Lerp(_from.Light, _to.Light, t),
             Ambient = Color.Lerp(_from.Ambient, _to.Ambient, t), Density = Mathf.Lerp(_from.Density, _to.Density, t),
-            Intensity = Mathf.Lerp(_from.Intensity, _to.Intensity, t), Snowfall = Mathf.Lerp(_from.Snowfall, _to.Snowfall, t)
+            Intensity = Mathf.Lerp(_from.Intensity, _to.Intensity, t), Snowfall = Mathf.Lerp(_from.Snowfall, _to.Snowfall, t),
+            Stars = Mathf.Lerp(_from.Stars, _to.Stars, t)
         };
         Apply();
     }
@@ -141,9 +153,42 @@ public class Mood : MonoBehaviour
             _sun.intensity = _now.Intensity;
         }
 
+        if (_stars) _stars.GetComponent<ParticleSystemRenderer>().enabled = _now.Stars > .5f;
         if (!_snowfall) return;
         var emission = _snowfall.emission;
         emission.rateOverTime = _now.Snowfall * 500f;
+    }
+
+    /// Points of light all over the sky. They stay where they are, however far one goes.
+    private ParticleSystem CreateStars()
+    {
+        const float distance = 140f;
+        var stars = new GameObject("Stars").AddComponent<ParticleSystem>();
+        stars.transform.SetParent(transform);
+        stars.Stop();
+        var main = stars.main;
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        main.startLifetime = float.MaxValue;
+        main.startSpeed = 0f;
+        main.maxParticles = 400;
+        var emission = stars.emission;
+        emission.enabled = false;
+        var random = new System.Random(4);
+        for (var i = 0; i < 400; i++)
+        {
+            var angle = (float) random.NextDouble() * Mathf.PI * 2f;
+            var height = .08f + .92f * (float) random.NextDouble();
+            var flat = Mathf.Sqrt(1f - height * height);
+            var bright = (float) random.NextDouble();
+            stars.Emit(new ParticleSystem.EmitParams
+            {
+                position = new Vector3(Mathf.Cos(angle) * flat, height, Mathf.Sin(angle) * flat) * distance,
+                startSize = bright > .92f ? 1.5f : .8f, startColor = new Color(1f, .97f, .9f, .35f + bright * .6f)
+            }, 1);
+        }
+
+        stars.GetComponent<ParticleSystemRenderer>().sharedMaterial = Story.Instance.assets.smoke;
+        return stars;
     }
 
     private ParticleSystem CreateSnowfall(Material flake)

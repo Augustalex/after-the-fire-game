@@ -278,6 +278,37 @@ def workbench():
     return m
 
 
+def woodpile():
+    m = Model('Woodpile')
+    for row, count in enumerate((4, 3, 2)):
+        for i in range(count):
+            x = (i - (count - 1) / 2) * .5
+            m.rod('Wood' if (i + row) % 2 else 'WoodLight', (x, -.75, .24 + row * .42), (x + .04, .75, .24 + row * .42), .24, 7)
+    m.rod('Wood', (-1.15, .2, 0), (-1.0, .2, .8), .07)
+    m.rod('Wood', (1.15, .2, 0), (1.0, .2, .8), .07)
+    return m
+
+
+def blossom(name, petal, middle, petals, seed):
+    """A tuft of small flowers, about knee-high to a hedgehog."""
+    dice = random.Random(seed)
+    m = Model(name)
+    for i in range(4):
+        turn = i * math.tau / 4 + dice.uniform(-.5, .5)
+        lean, height = dice.uniform(.12, .3), dice.uniform(.45, .85)
+        foot = Vector((math.cos(turn) * .08, math.sin(turn) * .08, -.1))
+        top = Vector((math.cos(turn) * (.08 + lean), math.sin(turn) * (.08 + lean), height))
+        m.rod('Green', foot, top, .03, 4)
+        for k in range(petals):
+            a = k * math.tau / petals + turn
+            m.ball(petal, .085, top + Vector((math.cos(a) * .11, math.sin(a) * .11, .02)), 1, .55)
+        m.ball(middle, .075, top + Vector((0, 0, .05)), 1, .8)
+    for i in range(5):
+        a = i * math.tau / 5 + .3
+        m.cone('Green', .07, 0, .42, (math.cos(a) * .05, math.sin(a) * .05, -.05), (0, .75, a), 4)
+    return m
+
+
 def house():
     m = Model('House')
     m.box('WoodLight', (3, 2.6, 2), (0, 0, 1))
@@ -383,8 +414,10 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 os.makedirs(OUT, exist_ok=True)
 models = [m if isinstance(m, bpy.types.Object) else m.save() for m in (
     f() for f in (hearth, flame, ember, toolbox, ladle, lambda: rocket('Rocket', False),
-                  lambda: rocket('BurntRocket', True), lens, post, gate, windmill, snowman, easel, sculpture, workbench,
-                  house, observatory, garland, target, ring, dot, letter, flower, sign))]
+                  lambda: rocket('BurntRocket', True), lens, post, gate, windmill, snowman, easel, sculpture, workbench, woodpile,
+                  house, observatory, garland, target, ring, dot, letter, flower, sign,
+                  lambda: blossom('BlossomRed', 'Red', 'Gold', 5, 1), lambda: blossom('BlossomGold', 'Gold', 'Orange', 6, 2),
+                  lambda: blossom('BlossomCream', 'Cream', 'Gold', 6, 3)))]
 
 # Lay everything out for the .blend file and a picture of it.
 for i, thing in enumerate(o for o in bpy.context.collection.objects):

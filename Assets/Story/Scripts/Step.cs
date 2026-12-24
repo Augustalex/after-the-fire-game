@@ -15,6 +15,12 @@ public abstract class Step
     /// What the player reads. Steps without a title wait in silence.
     public string Title;
 
+    /// Which part of the quest's plan this belongs to.
+    public string Part;
+
+    /// For steps that wait: what the book says about it.
+    public string Waiting;
+
     public virtual string Progress => null;
 
     /// Where the marker points.
@@ -58,6 +64,23 @@ public abstract class Step
     }
 
     protected static void Chime(float pitch = 1f) => SfxManager.Instance.PlaySfxWithPitch("seedPickup", .8f, pitch);
+}
+
+public static class StepExtensions
+{
+    /// Says which part of the plan a step belongs to.
+    public static T For<T>(this T step, string part) where T : Step
+    {
+        step.Part = part;
+        return step;
+    }
+
+    /// What the book says while the step waits.
+    public static Step Note(this Step step, string text)
+    {
+        step.Waiting = text;
+        return step;
+    }
 }
 
 /// Waits for something that happens elsewhere in the story.
@@ -106,7 +129,7 @@ public class Scene : Step
 
     private IEnumerator Play()
     {
-        while (Story.Instance.InScene) yield return null;
+        while (!Story.Instance.IsReady || Story.Instance.InScene || Story.Instance.Dialogue.IsOpen) yield return null;
         Story.Instance.InScene = true;
         yield return _play();
         Story.Instance.InScene = false;
@@ -187,6 +210,9 @@ public class GoTo : Step
     public readonly Vector3 Place;
     private readonly float _radius;
 
+    /// The height doesn't matter.
+    public bool Flat;
+
     public GoTo(string title, Vector3 place, float radius = 5f)
     {
         Title = title;
@@ -194,8 +220,8 @@ public class GoTo : Step
         _radius = radius;
     }
 
-    public override Vector3? Target => Place + Vector3.up * 2f;
-    public override bool Update() => (Player - Place).sqrMagnitude < _radius * _radius;
+    public override Vector3? Target => Place + Vector3.up * (Flat ? 12f : 2f);
+    public override bool Update() => (Flat ? FlatDistance(Player, Place) : (Player - Place).magnitude) < _radius;
 }
 
 /// Roll until the ball is big enough.
@@ -211,6 +237,57 @@ public class GrowBall : Step
 
     public override string Progress => $"{Mathf.Min(100, (int) (Ball.Growth / _growth * 100f))}%";
     public override bool Update() => IsBall && Ball.Growth >= _growth;
+}
+
+/// Small fires that snow puts out. The ball has to be big enough.
+public class Douse : Step
+{
+    private const float EnoughSnow = .2f;
+    private const float Reach = 1.5f;
+
+    public readonly Vector3[] Fires;
+    private readonly GameObject[] _flames;
+    private int _out;
+    private float _complained;
+
+    public Douse(string title, params Vector3[] fires)
+    {
+        Title = title;
+        Fires = fires;
+        _flames = new GameObject[fires.Length];
+    }
+
+    public override string Progress => $"{_out}/{Fires.Length}";
+
+    public override Vector3? Target => Fires.Where((_, i) => _flames[i]).OrderBy(fire => (fire - Player).sqrMagnitude)
+        .Select(fire => (Vector3?) fire + Vector3.up * 3.5f).FirstOrDefault();
+
+    public override void Begin()
+    {
+        for (var i = 0; i < Fires.Length; i++) _flames[i] = Own(Story.AddFlame(Fires[i] + Vector3.up * .8f, 2.4f));
+    }
+
+    public override bool Update()
+    {
+        for (var i = 0; i < Fires.Length; i++)
+        {
+            if (!_flames[i] || !IsBall || (Player - Fires[i]).magnitude > Reach + Radius) continue;
+            if (Ball.Growth < EnoughSnow)
+            {
+                if (Time.time - _complained > 6f) Story.Instance.Hud.Hint("Too little snow! Roll up a bigger ball first");
+                _complained = Time.time;
+                continue;
+            }
+
+            Props.Vanish(_flames[i]);
+            _flames[i] = null;
+            _out++;
+            Smoke.Hiss(Fires[i]);
+            SfxManager.Instance.PlaySfx("collideWithTreeFire", .6f, true);
+        }
+
+        return _out == Fires.Length;
+    }
 }
 
 /// Something lies buried in the snow. Any way of getting down to it counts.
@@ -459,7 +536,7 @@ public class Race : Step
                 _next = 0;
                 _left = _seconds;
                 SfxManager.Instance.PlaySfxWithPitch("collideWithTree", .5f, .7f);
-                UIManager.Instance.ShowTemporarySubtitle("~ Too slow! Back to the first gate ~");
+                UIManager.Instance.ShowTemporarySubtitle("Too slow! Back to the first gate");
                 return false;
             }
         }
@@ -584,7 +661,7 @@ public class ApproachSlowly : Step
             _place = (_place + 1) % Places.Length;
             Story.Instance.Ember.RunTo(Current);
             SfxManager.Instance.PlaySfxWithPitch("gettingBug", .4f, 1.6f);
-            UIManager.Instance.ShowTemporarySubtitle("~ Too fast. It got scared ~");
+            UIManager.Instance.ShowTemporarySubtitle("Too fast. It got scared");
             return false;
         }
 
@@ -642,7 +719,7 @@ public class CarryEmber : Step
         }
         else
         {
-            if (_cold == 0f) UIManager.Instance.ShowTemporarySubtitle("~ The snow has melted! Roll in fresh snow ~");
+            if (_cold == 0f) UIManager.Instance.ShowTemporarySubtitle("The snow has melted! Roll in fresh snow");
             _cold += Time.deltaTime;
         }
 
@@ -650,7 +727,7 @@ public class CarryEmber : Step
         {
             _carrying = false;
             ember.RunTo(From + Vector3.up * 1.2f);
-            UIManager.Instance.ShowTemporarySubtitle("~ Ember flew back to the last fire to get warm ~");
+            UIManager.Instance.ShowTemporarySubtitle("Ember flew back to the last fire to get warm");
             return false;
         }
 

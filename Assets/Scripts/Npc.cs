@@ -47,7 +47,7 @@ public class Npc : MonoBehaviour, IPlayerZone
         if (!Story.Instance) return;
         if (IsHiding)
         {
-            if (mode == PlayerMode.Ball) UIManager.Instance.ShowTemporarySubtitle("[whimpering] Fire, fire!! We need snow!");
+            if (mode == PlayerMode.Ball) UIManager.Instance.ShowTemporarySubtitle("(Somebody is whimpering) Fire! Fire! We need snow!");
             return;
         }
 

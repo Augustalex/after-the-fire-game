@@ -6,6 +6,11 @@ using UnityEngine;
 /// The last fire goes out, and the warmth goes with it. Kotte has to save what they have been fighting all along.
 public partial class Story
 {
+    private const string FindTheStar = "Find the star";
+    private const string KeepItWarm = "Keep it warm";
+    private const string CarryItHome = "Carry it home";
+    private const string SendItBack = "Send it back to the sky";
+
     private static readonly Vector2 HollowSpot = new(196f, -30f);
 
     /// Hearths on the way home, one for every friend.
@@ -34,7 +39,7 @@ public partial class Story
             "Kotte: You KNEW?",
             "Maj: There was soot on your scarf. And I gave you the matches, didn't I? So that makes two of us.",
             "Maj: You've spent all this time putting things out. Now go and keep something burning.",
-            "Maj: Find that star, Kotte. Slowly, mind. You are rather large and round.");
+            "Maj: Find that star, Kotte. Slowly, mind. You are rather large and round.").For(FindTheStar);
 
         Cast.Maj.Chat("Slowly. As if you were carrying soup.");
         Cast.Tuva.Chat("The red light went EAST! I saw it! I'd come along, but my nose froze shut.");
@@ -43,10 +48,10 @@ public partial class Story
         Cast.Ture.Chat("A faint glow to the east, below the mountain. My ink has frozen, so I'll have to remember it.");
 
         var hollow = NaturalGround(HollowSpot.x, HollowSpot.y);
-        yield return new GoTo("Look for the star, far to the east", hollow, 32f);
-        yield return new Scene("There! It's so small. It's hardly glowing.", "It's scared of me. Of course it is. I'd better go slowly.");
+        yield return new GoTo("Look for the star, far to the east", hollow, 32f).For(FindTheStar);
+        yield return new Scene("There! It's so small. It's hardly glowing.", "It's scared of me. Of course it is. I'd better go slowly.").For(FindTheStar);
         yield return new ApproachSlowly("Go up to the star, slowly",
-            HollowSpot, HollowSpot + new Vector2(22f, 16f), HollowSpot + new Vector2(-4f, 27f));
+            HollowSpot, HollowSpot + new Vector2(22f, 16f), HollowSpot + new Vector2(-4f, 27f)).For(FindTheStar);
 
         Ember.Appear(hollow + Vector3.up * .9f);
         yield return new Scene(
@@ -55,15 +60,15 @@ public partial class Story
             "Ember: That was YOU? It was the prettiest thing I ever saw. I wanted to see it closer.",
             "Ember: Then I fell. I hugged a tree to get warm, and it screamed. They all did. I didn't mean to.",
             "Kotte: I know. I didn't mean to either.",
-            "Ember: The wind is so sharp. I think... I'm going out.");
+            "Ember: The wind is so sharp. I think... I'm going out.").For(KeepItWarm);
 
-        yield return new BuildUp("Build a wall of snow around Ember", 1.3f, BuildUp.Ring(HollowSpot.x, HollowSpot.y, 5f, 5));
+        yield return new BuildUp("Build a wall of snow around Ember", 1.3f, BuildUp.Ring(HollowSpot.x, HollowSpot.y, 5f, 5)).For(KeepItWarm);
         yield return new Scene(
             "Ember: Oh! It's quiet in here. It's almost warm. But it's SNOW.",
             "Kotte: Snow is whatever you build with it.",
             "Kotte: Come home with me. I'll roll, and you hide in the ball. There's a hearth waiting on every island.",
             "Ember: I'll melt you.",
-            "Kotte: Then I'll just have to keep rolling.");
+            "Kotte: Then I'll just have to keep rolling.").For(KeepItWarm);
         Learned("ember is safe");
 
         // The way home: every hearth is a place to rest, and brings a friend along.
@@ -86,18 +91,18 @@ public partial class Story
             var hearth = NaturalGround(Hearths[i].x, Hearths[i].y);
             Props.Add("Hearth", hearth, i * 70f, 1.2f);
             yield return new CarryEmber(i == 0 ? "Carry Ember to the hearth. Keep rolling!" : $"Carry Ember to the hearth {names[i]}",
-                from, hearth);
+                from, hearth).For(CarryItHome);
             AddFlame(hearth + Vector3.up * 1.6f, 1.2f);
             Ember.Appear(hearth + Vector3.up * 3f);
             Place(friends[i], hearth + new Vector3(2.6f, 0f, .5f), hearth);
             if (!Restoring) SfxManager.Instance.PlaySfx("success", .35f);
-            yield return new Scene(greetings[i]);
+            yield return new Scene(greetings[i]).For(CarryItHome);
             from = hearth;
         }
 
         var home = NaturalGround(HomeHearth.x, HomeHearth.y);
         Props.Add("Hearth", home, 20f, 1.5f);
-        yield return new CarryEmber("Carry Ember home", from, home);
+        yield return new CarryEmber("Carry Ember home", from, home).For(CarryItHome);
         Ember.Appear(home + Vector3.up * 3f);
         AddFlame(home + Vector3.up * 2f, 1.7f);
         Pot.Instance.SetFire(true);
@@ -114,8 +119,8 @@ public partial class Story
             "Maj: And?",
             "Kotte: Tuva said it was the best shot in history. Bo gave me a hammer. I start on Monday.",
             "Maj: Ha! Then there's only one thing left. That little star has a sky to get back to.",
-            "Maj: And I happen to have one rocket left. But THIS time we do it properly. With a wall around it.");
-        yield return new BuildUp("Build a snow wall around the launch pad", 1.3f, BuildUp.Ring(LaunchSpot.x, LaunchSpot.y, 5.5f, 5));
+            "Maj: And I happen to have one rocket left. But THIS time we do it properly. With a wall around it.").For(SendItBack);
+        yield return new BuildUp("Build a snow wall around the launch pad", 1.3f, BuildUp.Ring(LaunchSpot.x, LaunchSpot.y, 5.5f, 5)).For(SendItBack);
 
         yield return new Scene(TheLastFirework);
         Ember.Leave();
@@ -131,7 +136,7 @@ public partial class Story
     {
         yield return Say("That was the last beetle. The stew is ready. Every fire is out.", "So why is it getting so cold?");
         Mood.Set(Mood.Kind.Frost, 5f);
-        yield return new WaitForSeconds(3f);
+        yield return Pause(3f);
     }
 
     private void GatherAtHome()
@@ -154,13 +159,12 @@ public partial class Story
         yield return Say("Ember: Is this it? Is this home?", "Kotte: This is it.", "Ember: It smells of beetles. I love it.");
         GatherAtHome();
         var home = new Vector3(4f, 3f, -18f);
-        var watching = StartCoroutine(LookFrom(home + new Vector3(-22f, 13f, -30f), home, 120f, 8f));
+        Look(home + new Vector3(-22f, 13f, -30f), home, .3f);
         Mood.Set(Mood.Kind.Spring, 7f);
         Cheer(.5f);
-        yield return new WaitForSeconds(5f);
+        yield return Pause(5f);
         yield return Say("Five hearths, all burning. And then, far away, something started to drip.", "Spring had been waiting for us to come home.");
-        StopCoroutine(watching);
-        EndLook();
+        yield return CutBack();
     }
 
     private IEnumerator TheLastFirework()
@@ -168,7 +172,7 @@ public partial class Story
         var pad = NaturalGround(LaunchSpot.x, LaunchSpot.y);
         var rocket = Props.Add("Rocket", pad + Vector3.up * .5f, 0f, 1.5f);
         Ember.Appear(pad + Vector3.up * 4f);
-        var before = StartCoroutine(LookFrom(pad + new Vector3(-9f, 2.5f, -11f), pad + Vector3.up * 3f, 120f, 1f));
+        Look(pad + new Vector3(-9f, 2.5f, -11f), pad + Vector3.up * 3f, .05f);
         Mood.Set(Mood.Kind.Night, 4f);
         yield return Say(
             "Ember: Will it hurt?",
@@ -177,12 +181,10 @@ public partial class Story
             "Kotte: We'll leave a hearth burning. On every island.",
             "Ember: Kotte? It was still the prettiest thing I ever saw.",
             "Everyone: Three! Two! One!");
-        StopCoroutine(before);
-        EndLook();
 
         var high = pad + new Vector3(4f, 34f, 12f);
         Firework.Trail(rocket.transform);
-        var watching = StartCoroutine(LookFrom(pad + new Vector3(-10f, 4f, -22f), pad + new Vector3(3f, 19f, 6f), 120f, 6f));
+        Look(pad + new Vector3(-10f, 4f, -22f), pad + new Vector3(3f, 19f, 6f), new Vector3(0f, .15f, 0f), 1.5f);
         SfxManager.Instance.audioSource.PlayOneShot(assets.fireworks, .8f);
         for (var t = 0f; t < 1f; t += Time.deltaTime / 3.2f)
         {
@@ -199,15 +201,14 @@ public partial class Story
         Cheer(.7f);
         StartCoroutine(FillTheSky(high));
         Ember.RunTo(high + new Vector3(20f, 60f, 60f));
-        yield return new WaitForSeconds(3f);
-        Hud.Celebrate("AFTER THE FIRE", 4f, true);
-        yield return new WaitForSeconds(5f);
-        Hud.Celebrate("Art  Johan\nCode and design  August\nMusic, sound, effects  Jonas", 6f, true);
-        yield return new WaitForSeconds(6.5f);
+        yield return Pause(3f);
+        Hud.Celebrate("After the Fire", 4f, true);
+        yield return Pause(5f);
+        Hud.Celebrate("Made by\nArt: Johan\nCode and design: August\nMusic, sound and effects: Jonas", 6f, true);
+        yield return Pause(6.5f);
         Hud.Celebrate("Thank you for playing.\nThe snow is all yours.", 6f, true);
-        yield return new WaitForSeconds(4f);
-        StopCoroutine(watching);
-        EndLook();
+        yield return Pause(4f);
+        yield return CutBack();
         Mood.Set(Mood.Kind.Spring, 6f);
     }
 
@@ -216,7 +217,7 @@ public partial class Story
         Firework.Burst(middle, 0, 1.6f);
         for (var i = 1; i < 26; i++)
         {
-            yield return new WaitForSeconds(Random.Range(.35f, .9f));
+            yield return Pause(Random.Range(.35f, .9f));
             Firework.Burst(middle + new Vector3(Random.Range(-22f, 22f), Random.Range(-10f, 6f), Random.Range(0f, 14f)), i,
                 Random.Range(.7f, 1.3f));
         }

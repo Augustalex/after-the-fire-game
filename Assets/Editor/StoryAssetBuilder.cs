@@ -34,15 +34,49 @@ public static class StoryAssetBuilder
         }
 
         assets.models = paths.Select(AssetDatabase.LoadAssetAtPath<GameObject>).ToArray();
-        assets.flowers = new[] {"red", "blue", "green"}
-            .Select(colour => AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Prefabs/{colour}_flower.prefab")).ToArray();
-        assets.font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/UI/Press_Start_2P/PressStart2P-Regular.asset");
+        assets.flowers = assets.models.Where(model => model.name.StartsWith("Blossom")).ToArray();
+        assets.font = GetFont();
+        assets.smoke = GetSmoke();
+        assets.logo = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/UI/logo.png");
+        assets.icons = new[] {"beetle", "pine-seed", "log-icon-small"}
+            .Select(icon => AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/UI/{icon}.png")).ToArray();
         assets.cheer = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sfx and Music/AUDIENCE_Claps_and_Cheers_04_stereo.wav");
         assets.fireworks = AssetDatabase.LoadAssetAtPath<AudioClip>(
             "Assets/Sfx and Music/FIREWORKS_Segment_Rockets_Explode_03_stereo.wav");
         assets.snow = GetPackedSnow();
         EditorUtility.SetDirty(assets);
         AssetDatabase.SaveAssets();
+    }
+
+    /// Turns the font from Art/pixel_font.py into one for TextMesh Pro, pixel by pixel.
+    private static TMP_FontAsset GetFont()
+    {
+        const string path = Folder + "Font/Kotte.asset";
+        AssetDatabase.DeleteAsset(path);
+        var source = AssetDatabase.LoadAssetAtPath<Font>(Folder + "Font/Kotte.ttf");
+        var font = TMP_FontAsset.CreateFontAsset(source, 10, 2, UnityEngine.TextCore.LowLevel.GlyphRenderMode.RASTER, 256, 256);
+        var letters = Enumerable.Range(32, 95).Select(i => (char) i).Except("$@^`{}").Concat("\u00e5\u00e4\u00f6\u00e9\u00c5\u00c4\u00d6\u2026\u2019\u2014\u2713\u25a1\u25ba\u25bc\u2665");
+        font.TryAddCharacters(new string(letters.ToArray()), out var missing);
+        if (!string.IsNullOrEmpty(missing)) Debug.LogError($"The font lacks {missing}");
+        font.atlasPopulationMode = AtlasPopulationMode.Static;
+        font.atlasTexture.filterMode = FilterMode.Point;
+        AssetDatabase.CreateAsset(font, path);
+        font.material.name = "Kotte Material";
+        font.atlasTexture.name = "Kotte Atlas";
+        AssetDatabase.AddObjectToAsset(font.material, font);
+        AssetDatabase.AddObjectToAsset(font.atlasTexture, font);
+        return font;
+    }
+
+    private static Material GetSmoke()
+    {
+        const string path = Folder + "Materials/Smoke.mat";
+        var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material) return material;
+        // Drawn after the haze.
+        material = new Material(Shader.Find("Sprites/Default")) {renderQueue = 3500};
+        AssetDatabase.CreateAsset(material, path);
+        return material;
     }
 
     /// Snowballs look like the snow they are made of, also on the side in the shade.

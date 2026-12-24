@@ -58,6 +58,13 @@ public partial class Story : MonoSingleton<Story>
     protected override void CustomAwake()
     {
         _snowSettings = null;
+        foreach (var person in Cast.All)
+        {
+            person.HasMet = false;
+            person.LastWords = null;
+            person.SmallTalk = null;
+        }
+
         foreach (var island in FindObjectsByType<global::Island>()) _islands[island.name] = island;
         Cast.Bo.Body = _islands["Island_1"].npc;
         Cast.Saga.Body = _islands["Island_2"].npc;
@@ -70,24 +77,29 @@ public partial class Story : MonoSingleton<Story>
 
     private IEnumerator Start()
     {
-        var canvas = GameObject.Find("InGameGUI").transform;
-        Dialogue = gameObject.AddComponent<Dialogue>();
-        Dialogue.Build(canvas);
+        var canvas = Ui.CreateCanvas();
+        Ui.Curtain = 1f;
         Hud = gameObject.AddComponent<QuestHud>();
         Hud.Build(canvas);
+        Dialogue = gameObject.AddComponent<Dialogue>();
+        Dialogue.Build(canvas);
         Journal = gameObject.AddComponent<Journal>();
         Journal.Build(canvas);
         Mood = gameObject.AddComponent<Mood>();
         Mood.Build(FindFirstObjectByType<PlayerBallEffects>(FindObjectsInactive.Include).snowParticles
             .GetComponent<ParticleSystemRenderer>().sharedMaterial);
         Ember = EmberSpirit.Create();
+        Cast.Ember.Spot = Ember.transform;
 
         // Props are placed on the ground, which has to exist first.
         var landscape = FindFirstObjectByType<ProceduralLandscapeGenerator>();
         while (!landscape.IsReady()) yield return null;
         Begin(SaveGame.Loaded);
+        foreach (var island in _islands.Values) Smoke.RiseFrom(island);
         while (GameWorld.GetPlayer<Player>().InIntro) yield return null;
+        yield return ShowTitle();
         IsReady = true;
+        Hud.Unfold();
         _nextSave = Time.time + SaveInterval;
     }
 
@@ -105,9 +117,10 @@ public partial class Story : MonoSingleton<Story>
         Keep(new Vector2(147f, -129f), 98f);
 
         Keep(LadleSpot, 18f);
+        Keep(WoodSpot, 18f);
         Keep(ToolboxSpot, 20f);
         Keep(SnowbreakSpot, 26f);
-        Keep(Canvas, 34f);
+        Keep(SunSpot, 34f);
         Keep(SnowmanSpot, 18f);
         Keep(LandingSpot, 20f);
         Keep(HoopSpot, 38f);
@@ -121,12 +134,54 @@ public partial class Story : MonoSingleton<Story>
 
     private void Begin(SaveGame saved)
     {
-        _quests.Add(new Quest("home", "Home", HomeChapter()));
-        _quests.Add(new Quest("carpenter", "The Carpenter", CarpenterChapter()));
-        _quests.Add(new Quest("gallery", "The Gallery", GalleryChapter()));
-        _quests.Add(new Quest("hill", "Tiny Hill", TinyHillChapter()));
-        _quests.Add(new Quest("mountain", "Mt. Winter", MountainChapter()));
-        _quests.Add(new Quest("frost", "The Long Frost", FrostChapter()));
+        // In the order in which the marker prefers them.
+        _quests.Add(new Quest("home", "Home", HomeChapter())
+        {
+            Goal = "Get ready to help", Friend = Cast.Maj,
+            Why = "Fire took every island but ours. Maj says that nobody can help on an empty stomach.",
+            Plan = new[] {FindTheLadle, SaveTheWood, ShelterThePot, GoOutAndHelp}
+        });
+        _quests.Add(new Quest("carpenter", "The Carpenter", CarpenterChapter())
+        {
+            Goal = "Help Bo build again", Friend = Cast.Bo,
+            Why = "Bo's workshop burned down. He says that he is fine. He isn't.",
+            Plan = new[] {SaveTheTrees, FindTheToolbox, BuildAWorkbench, StopTheWind, PlantAForest}
+        });
+        _quests.Add(new Quest("gallery", "The Gallery", GalleryChapter())
+        {
+            Goal = "Give Saga colours again", Friend = Cast.Saga,
+            Why = "Forty paintings went up in smoke. And why won't Saga talk about Bo?",
+            Plan = new[] {SaveTheTrees, DrawASun, MakeASnowman, PlantAForest}
+        });
+        _quests.Add(new Quest("hill", "Tiny Hill", TinyHillChapter())
+        {
+            Goal = "Join Tuva's gang", Friend = Cast.Tuva,
+            Why = "Tuva is all alone on the hill, and saw something fall from the sky.",
+            Plan = new[] {SaveTheTrees, WinTheRace, HitTheTargets, JumpTheHoop, FindTheRedLight, PlantAForest}
+        });
+        _quests.Add(new Quest("twins", "Two Letters", LetterChapter())
+        {
+            Goal = "Bring the twins together", Friend = Cast.Bo,
+            Why = "Somebody cut the bridge between the twins, on the night of the fire.",
+            Plan = new[] {TakeTheLetter, TellSaga, MendTheBridge}
+        });
+        _quests.Add(new Quest("mountain", "Mt. Winter", MountainChapter())
+        {
+            Goal = "Ask Ture what he saw", Friend = Cast.Ture,
+            Why = "Ture's telescope sees everything. It must have seen how the fire began.",
+            Plan = new[] {SaveTheTrees, FindTheLens, BuildABeacon, SeeTheTruth, PlantAForest}
+        });
+        _quests.Add(new Quest("stew", "Maj's Stew", StewChapter())
+        {
+            Goal = "Fill the pot at Home", InBackground = true,
+            Why = "Four fat beetles, one from every island. Then there is stew for everybody."
+        });
+        _quests.Add(new Quest("frost", "The Long Frost", FrostChapter())
+        {
+            Goal = "Bring the star home",
+            Why = "I put out the last fire, and the warmth went with it. Now I have to save what I've been chasing.",
+            Plan = new[] {FindTheStar, KeepItWarm, CarryItHome, SendItBack}
+        });
         Cast.Wanderer.Chat("Lost? The signs always point the way to the islands.",
             "Hit a green tree with a really big ball. Things fall out.",
             "Roll in your own tracks. Packed snow is faster.",
@@ -150,19 +205,8 @@ public partial class Story : MonoSingleton<Story>
     {
         if (!IsReady || !GameWorld.IsAlive) return;
 
-        for (var i = 0; i < _quests.Count; i++)
-        {
-            if (!_quests[i].Update()) continue;
-            if (_quests[i].IsVisible)
-            {
-                _shown = i;
-                Hud.Announce(_quests[i]);
-            }
-
-            SaveNow();
-        }
-
-        if (Ui.NextQuestPressed && !Dialogue.IsOpen && !Journal.IsOpen) ShowNext();
+        if (!InScene) MoveQuestsOn();
+        if (Ui.NextQuestPressed && !Dialogue.IsOpen && !Journal.IsOpen) ShowNextOrUnfold();
         if (Shown is not {IsVisible: true}) ShowNext();
         Hud.Show(Shown);
 
@@ -170,6 +214,45 @@ public partial class Story : MonoSingleton<Story>
             StartCoroutine(Converse(ChooseSpeaker()));
         if (Time.time > _nextSave) SaveNow();
     }
+
+    private void MoveQuestsOn()
+    {
+        Quest opened = null;
+        var moved = false;
+        for (var i = 0; i < _quests.Count; i++)
+        {
+            var quest = _quests[i];
+            var waited = !quest.IsVisible;
+            if (!quest.Update()) continue;
+            moved = true;
+            if (!quest.IsVisible) continue;
+
+            // Going on with something beats starting on something new, and the first new thing beats the others.
+            if (!waited) _shown = i;
+            else if (!quest.InBackground) opened ??= quest;
+        }
+
+        if (!moved) return;
+        if (opened != null && Shown is not {IsVisible: true, InBackground: false}) _shown = _quests.IndexOf(opened);
+        Hud.Announce(Shown);
+        SaveNow();
+    }
+
+    /// Lets the player choose what to do.
+    public void Follow(Quest quest)
+    {
+        _shown = _quests.IndexOf(quest);
+        Hud.Unfold();
+    }
+
+    /// The first press shows the whole plan. The next one goes on to another quest.
+    private void ShowNextOrUnfold()
+    {
+        if (Hud.IsUnfolded) ShowNext();
+        Hud.Unfold();
+    }
+
+    public IslandState StateOf(string island) => _islands[island].State.State;
 
     public Quest Shown => _quests.Count > 0 ? _quests[_shown] : null;
 
@@ -205,13 +288,15 @@ public partial class Story : MonoSingleton<Story>
     {
         _near.Add(npc);
         if (mode == PlayerMode.Walking) _wantsToTalk = true;
-        else TutorialManager.Instance.ApproachedNpc();
+        else if (_spokeAt < 0f) TutorialManager.Instance.ApproachedNpc();
     }
 
     public void PlayerLeft(Npc npc)
     {
         _near.Remove(npc);
-        if (_near.Count == 0) _wantsToTalk = false;
+        if (_near.Count > 0) return;
+        _wantsToTalk = false;
+        if (_spokeAt < 0f) Hud.HideHint();
     }
 
     /// In a crowd, the one who matters for a quest goes first, and then the closest.
@@ -231,10 +316,11 @@ public partial class Story : MonoSingleton<Story>
         if (who == null) yield break;
         InScene = true;
         who.Body.Face(GameWorld.GetPlayer<Unity.Transforms.LocalTransform>().Position);
-        NpcCamera.Instance.FocusOnNpc(who.Body.transform);
+        Hud.HideHint();
+        FrameTalk(who.Body.transform);
         if (TalkWith(who) is { } talk) yield return talk.Run();
         else if (who.NextSmallTalk() is { } line) yield return Dialogue.Say(line);
-        NpcCamera.Instance.Reset();
+        EndTalk();
         _spokeAt = Time.time;
         InScene = false;
     }
@@ -245,6 +331,7 @@ public partial class Story : MonoSingleton<Story>
         var direction = (Vector3) GameWorld.GetPlayer<Unity.Transforms.LocalTransform>().Position - wanderer.position;
         direction.y = 0f;
         if (direction != Vector3.zero) wanderer.rotation = Quaternion.LookRotation(direction);
+        Cast.Wanderer.Spot = wanderer;
         StartCoroutine(Dialogue.Say(Cast.Wanderer.NextSmallTalk()));
     }
 
@@ -252,7 +339,7 @@ public partial class Story : MonoSingleton<Story>
     public void HoldPlayer(bool hold)
     {
         var player = GameWorld.GetPlayer<Player>();
-        player.Busy = hold;
+        player.Busy = hold || _view;
         GameWorld.SetPlayer(player);
         var input = GameWorld.GetPlayer<AfterTheFire.PlayerInput>();
         input.JumpPressed = input.SwitchModePressed = input.UsePressed = input.SprintPressed = false;
@@ -291,10 +378,10 @@ public partial class Story : MonoSingleton<Story>
         SfxManager.Instance.PlaySfx("success", .4f);
         Hud.Celebrate(skill switch
         {
-            Skill.Dive => "NEW: DIVE\nJump, then press E/B in the air",
-            Skill.Throw => "NEW: SNOWBALLS\nPress Q/X to throw",
-            Skill.BigBall => "NEW: BIGGER BALL\nYou can carry more snow",
-            _ => "NEW: GIANT BALL\nEven more snow!"
+            Skill.Dive => "You can dive!\nJump, then press {use} in the air",
+            Skill.Throw => "You can throw snow!\nPress {throw} while you roll",
+            Skill.BigBall => "Bigger ball!\nYou can carry more snow now",
+            _ => "Giant ball!\nYou can carry even more snow now"
         });
     }
 
@@ -317,44 +404,13 @@ public partial class Story : MonoSingleton<Story>
         who.Body.Face(facing);
     }
 
-    /// Shows the world from somewhere else for a moment.
-    private IEnumerator LookFrom(Vector3 from, Vector3 at, float seconds, float drift = 2f)
-    {
-        var camera = FindFirstObjectByType<SnowCamera>();
-        _view = new GameObject("View").transform;
-        CameraModeController.Instance.SetToPlayerCamera();
-        for (var t = 0f; t < seconds; t += Time.deltaTime)
-        {
-            HoldPlayer(true);
-            _view.position = from + Vector3.up * (drift * t / seconds);
-            _view.rotation = Quaternion.LookRotation(at - _view.position);
-            camera.Override = _view;
-            yield return null;
-        }
-
-        EndLook();
-    }
-
-    private Transform _view;
-
-    private void EndLook()
-    {
-        if (!_view) return;
-        var camera = FindFirstObjectByType<SnowCamera>();
-        camera.Override = null;
-        camera.Snap();
-        Destroy(_view.gameObject);
-        _view = null;
-        HoldPlayer(false);
-    }
-
     private IEnumerator Say(params string[] lines) => Dialogue.Say(lines);
 
     /// Where the snow lies when nobody has touched it.
     public static Vector3 NaturalGround(float x, float z) =>
         new(x, Mathf.Max(SnowField.Floor, SnowMath.GroundHeight(new float2(x, z), Instance.SnowSettings)), z);
 
-    private static GameObject AddFlame(Vector3 position, float scale = 1f)
+    public static GameObject AddFlame(Vector3 position, float scale = 1f)
     {
         var flame = Props.Add("Flame", position, 0f, scale);
         var light = new GameObject("Glow").AddComponent<Light>();
@@ -363,7 +419,7 @@ public partial class Story : MonoSingleton<Story>
         light.color = new Color(1f, .62f, .28f);
         light.range = 13f;
         light.intensity = 9f;
-        flame.AddComponent<Flickering>();
+        flame.AddComponent<Flickering>().Size = Vector3.one * scale;
         return flame;
     }
 
@@ -378,7 +434,7 @@ public partial class Story : MonoSingleton<Story>
             var kind = assets.flowers[random.NextInt(assets.flowers.Length)];
             var flower = Instantiate(kind, new Vector3(spot.x, height, spot.y), Quaternion.Euler(0f, random.NextFloat(360f), 0f),
                 transform);
-            flower.transform.localScale = kind.transform.localScale * random.NextFloat(.8f, 1.5f);
+            flower.transform.localScale = Vector3.one * random.NextFloat(.8f, 1.4f);
             Props.Pop(flower);
         }
     }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Cinemachine;
 using Unity.Entities;
 using UnityEngine;
@@ -13,6 +14,10 @@ public class DeadTree : MonoBehaviour
     private CinemachineImpulseSource _impulseSource;
 
     public Entity Entity { get; set; }
+    public bool IsOut { get; private set; }
+
+    /// Go away when the fire is out.
+    public List<GameObject> Flames { get; } = new();
 
     /// True while the tree follows the swinging of its entity.
     public bool Shaking { get; set; }
@@ -29,6 +34,10 @@ public class DeadTree : MonoBehaviour
     {
         treeMesh.material = deadMaterial;
         fireParticles.Stop();
+        IsOut = true;
+        foreach (var flame in Flames) Props.Vanish(flame);
+        if (Flames.Count > 0) Smoke.Hiss(transform.position + Vector3.up);
+        Flames.Clear();
         Shake();
     }
 }

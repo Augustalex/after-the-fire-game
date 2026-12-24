@@ -1,93 +1,281 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using AfterTheFire;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.UI;
 
-/// The pause menu: what there is to do, how to do it, and the settings.
+/// The hedgehog's own book, which is also the pause menu: what to do, friends, Kotte, and the settings.
 public class Journal : MonoBehaviour
 {
     private const float HoldToRestart = 2f;
-    private static readonly string[] Pages = {"JOURNAL", "CONTROLS", "SETTINGS"};
-
-    private const string Controls =
-        "Roll            WASD / LS\n" +
-        "Look            Mouse / RS\n" +
-        "Faster          Shift / RT\n" +
-        "Jump            Space / A\n" +
-        "Lay snow        Ctrl / LT\n" +
-        "Stand up, talk  E / B\n" +
-        "Plant a cone    Q / X\n" +
-        "Switch quest    Tab / D-pad up";
-
-    private const string DiveControl = "\nDive            E / B in the air";
-    private const string ThrowControl = "\nThrow snow      Q / X";
+    private const int PageWidth = 238;
+    private const int PageHeight = 262;
+    private const int MapWidth = 214;
+    private const int MapHeight = 222;
+    private const int PhotoSize = 60;
+    private static readonly string[] Pages = {"To do", "Friends", "Kotte", "Settings"};
+    private static readonly string[] Sizes = {"small", "normal", "large"};
 
     private GameObject _root;
-    private TMP_Text _title;
-    private TMP_Text _body;
+    private readonly Paper[] _tabs = new Paper[Pages.Length];
+    private readonly TMP_Text[] _tabTexts = new TMP_Text[Pages.Length];
+    private readonly GameObject[] _pictures = new GameObject[Pages.Length];
+    private TMP_Text _left;
+    private TMP_Text _right;
     private TMP_Text _hint;
     private int _page;
-    private int _volume = 10;
+    private readonly int[] _rows = new int[Pages.Length];
     private float _held;
+
+    private WorldMap _map;
+    private RectTransform _mapView;
+    private RectTransform _you;
+    private RectTransform _target;
+    private RawImage[] _flames;
+
+    private Camera _camera;
+    private RawImage[] _photos;
+    private RawImage _bigPhoto;
+    private RawImage _self;
+    private RectTransform _frame;
 
     public bool IsOpen => _root && _root.activeSelf;
 
+    // ---- Setup ----------------------------------------------------------------------------------
+
     public void Build(Transform canvas)
     {
-        var frame = Ui.Box("Journal", canvas, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-16f, -12f), Ui.Paper);
-        _root = frame.gameObject;
-        Ui.Box("Fill", frame, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-2f, -2f), Ui.Ink);
-        _title = Ui.Text("Title", frame, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -8f), new Vector2(-20f, 10f), Ui.Gold,
-            TextAlignmentOptions.Top);
-        _body = Ui.Text("Body", frame, Vector2.zero, Vector2.one, new Vector2(0f, -3f), new Vector2(-20f, -42f), Ui.Paper);
-        _hint = Ui.Text("Hint", frame, Vector2.zero, new Vector2(1f, 0f), new Vector2(0f, 6f), new Vector2(-20f, 8f), Ui.Faded,
-            TextAlignmentOptions.Bottom);
-        _volume = PlayerPrefs.GetInt("MusicVolume", 10);
-        SetVolume(0);
+        var shade = Ui.Box("Journal", canvas, Vector2.zero, Vector2.one, Vector2.zero, Vector2.one * 20f, new Color(.13f, .08f, .16f, .62f));
+        _root = shade.gameObject;
+        var middle = Vector2.one * .5f;
+        var book = Ui.Box("Book", shade, middle, middle, new Vector2(0f, -7f), new Vector2(PageWidth * 2 + 12f, PageHeight + 12f));
+        for (var i = 0; i < Pages.Length; i++)
+        {
+            var tab = Ui.Box("Tab", book, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f + i * 74f, 14f), new Vector2(70f, 30f));
+            _tabs[i] = Paper.Add(tab, Ui.Worn, 40 + i);
+            _tabTexts[i] = Ui.Text("Name", tab, Vector2.zero, Vector2.one, new Vector2(0f, 6f), Vector2.zero, Ui.Ink,
+                TextAlignmentOptions.Center);
+        }
+
+        // Red covers, and the pages on top.
+        Ui.Box("Cover", book, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(.55f, .2f, .27f));
+        Ui.Box("Spine", book, new Vector2(.5f, 0f), new Vector2(.5f, 1f), Vector2.zero, new Vector2(8f, 0f), new Color(.4f, .13f, .2f));
+        var left = Ui.Box("Left", book, middle, middle, new Vector2(-PageWidth * .5f, 0f), new Vector2(PageWidth, PageHeight));
+        var right = Ui.Box("Right", book, middle, middle, new Vector2(PageWidth * .5f, 0f), new Vector2(PageWidth, PageHeight));
+        Paper.Add(left, Ui.Cream, 51);
+        Paper.Add(right, Ui.Cream, 52);
+        _left = Ui.Text("Text", left, Vector2.zero, Vector2.one, new Vector2(1f, -1f), new Vector2(-26f, -24f), Ui.Ink);
+        _right = Ui.Text("Text", right, Vector2.zero, Vector2.one, new Vector2(1f, -1f), new Vector2(-26f, -24f), Ui.Ink);
+        _hint = Ui.Text("Hint", shade, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 14f), new Vector2(0f, 12f), Ui.Snow,
+            TextAlignmentOptions.Center);
+
+        for (var i = 0; i < Pages.Length; i++)
+            _pictures[i] = Ui.Box(Pages[i], book, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
+        BuildMap(_pictures[0].transform);
+        BuildPhotos(_pictures[1].transform, _pictures[2].transform);
+        SetMusic(PlayerPrefs.GetInt("MusicVolume", 10));
         _root.SetActive(false);
     }
 
+    private void BuildMap(Transform parent)
+    {
+        _map = new WorldMap(MapWidth, MapHeight);
+        _mapView = Ui.Picture("Map", parent, Vector2.one * .5f, new Vector2(PageWidth * .5f, 6f), new Vector2(MapWidth, MapHeight),
+            _map.Picture).rectTransform;
+        var flame = Ui.Draw("...#...", "..##...", "..###.#", ".####.#", "##.####", "##..###", ".##.##.", "..###..");
+        _flames = WorldMap.Places.Select(place =>
+        {
+            var spot = WorldMap.Spot(new Vector3(place.middle.x, 0f, place.middle.y));
+            var name = Ui.Text("Name", _mapView, Vector2.zero, Vector2.zero, spot - new Vector2(50f, place.reach * .42f + 12f),
+                new Vector2(100f, 11f), Ui.Ink, TextAlignmentOptions.Center);
+            name.text = place.name;
+
+            // Above the island when another one lies just below it.
+            var crowded = WorldMap.Places.Any(other => other.middle.y < place.middle.y && (other.middle - place.middle).magnitude < 90f);
+            if (crowded) name.rectTransform.anchoredPosition = spot + new Vector2(-50f, place.reach * .42f + 2f);
+            var fire = Ui.Picture("Fire", _mapView, Vector2.zero, spot, new Vector2(7f, 8f), flame);
+            fire.rectTransform.pivot = Vector2.one * .5f;
+            fire.color = new Color(.9f, .3f, .15f);
+            return fire;
+        }).ToArray();
+        var target = Ui.Picture("Target", _mapView, Vector2.zero, Vector2.zero, new Vector2(11f, 9f), Ui.Draw(
+            ".ooooooooo.", "o#########o", "o#########o", ".o#######o.", "..o#####o..", "...o###o...", "....o#o....", ".....o.....",
+            "..........."));
+        target.color = Ui.Sun;
+        _target = target.rectTransform;
+        _target.pivot = new Vector2(.5f, 0f);
+        var you = Ui.Picture("You", _mapView, Vector2.zero, Vector2.zero, new Vector2(7f, 7f),
+            Ui.Draw("..ooo..", ".o###o.", "o#####o", "o#####o", "o#####o", ".o###o.", "..ooo.."));
+        you.color = new Color(1f, .45f, .55f);
+        _you = you.rectTransform;
+        _you.pivot = Vector2.one * .5f;
+    }
+
+    private void BuildPhotos(Transform friends, Transform kotte)
+    {
+        _camera = new GameObject("PhotoCamera").AddComponent<Camera>();
+        _camera.transform.SetParent(transform);
+        _camera.enabled = false;
+        _camera.fieldOfView = 34f;
+        _camera.nearClipPlane = .1f;
+
+        _frame = Ui.Box("Chosen", friends, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(PhotoSize + 12f, PhotoSize + 24f), Ui.Red);
+        _photos = Cast.Friends.Select((_, i) => AddPhoto(friends, PhotoSpot(i), i)).ToArray();
+        _bigPhoto = AddPhoto(friends, new Vector2(PageWidth + 88f, 172f), 9);
+        _self = AddPhoto(kotte, new Vector2(24f, 172f), 10);
+    }
+
+    private static Vector2 PhotoSpot(int i) => new(18f + i % 3 * 75f, 146f - i / 3 * 94f);
+
+    /// A photo with a white edge, like the ones that come straight out of the camera.
+    private static RawImage AddPhoto(Transform parent, Vector2 position, int seed)
+    {
+        var card = Ui.Box("Photo", parent, Vector2.zero, Vector2.zero, position, new Vector2(PhotoSize + 8f, PhotoSize + 20f));
+        card.pivot = Vector2.zero;
+        Paper.Add(card, Color.white, 60 + seed);
+        var film = new RenderTexture(PhotoSize, PhotoSize, 24) {filterMode = FilterMode.Point};
+        var photo = Ui.Picture("Film", card, new Vector2(.5f, 1f), new Vector2(0f, -4f), new Vector2(PhotoSize, PhotoSize), film);
+        photo.rectTransform.pivot = new Vector2(.5f, 1f);
+        var name = Ui.Text("Name", card, Vector2.zero, new Vector2(1f, 0f), new Vector2(0f, 3f), new Vector2(0f, 11f), Ui.Ink,
+            TextAlignmentOptions.Center);
+        name.name = "Name";
+        return photo;
+    }
+
+    private void Take(RawImage photo, Transform who, string name)
+    {
+        photo.transform.parent.Find("Name").GetComponent<TMP_Text>().text = name;
+        photo.enabled = who;
+        if (!who) return;
+
+        // Nobody else in the picture, and a proper pose even if they are far away.
+        var others = Cast.Friends.Select(friend => friend.Body.transform)
+            .Append(FindFirstObjectByType<PlayerModeController>().hogRoot.transform).Where(other => other != who)
+            .SelectMany(other => other.GetComponentsInChildren<Renderer>()).Where(part => !part.forceRenderingOff).ToArray();
+        foreach (var part in others) part.forceRenderingOff = true;
+        foreach (var animator in who.GetComponentsInChildren<Animator>())
+        {
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            animator.Update(0f);
+        }
+
+        var face = who.position + Vector3.up * .95f;
+        _camera.transform.position = face + who.forward * 3.1f + who.right * .7f + Vector3.up * .35f;
+        _camera.transform.rotation = Quaternion.LookRotation(face - _camera.transform.position);
+        _camera.targetTexture = (RenderTexture) photo.texture;
+        _camera.Render();
+        _camera.targetTexture = null;
+        foreach (var part in others) part.forceRenderingOff = false;
+    }
+
+    // ---- Opening and turning pages --------------------------------------------------------------
+
     public void Toggle()
     {
-        if (!IsOpen && Story.Instance.InScene) return;
+        var story = Story.Instance;
+        if (!IsOpen && !story.IsReady) return;
+        if (IsOpen) SfxManager.Instance.PlaySfxWithPitch("seedPickup", .3f, .8f);
+        else SfxManager.Instance.PlaySfxWithPitch("seedPickup", .3f, 1.2f);
         _root.SetActive(!IsOpen);
-        _root.transform.SetAsLastSibling();
         Time.timeScale = IsOpen ? 0f : 1f;
-        _page = 0;
         _held = 0f;
+        if (!IsOpen) return;
+        _rows[0] = Mathf.Max(0, Listed.IndexOf(story.Shown));
+        Open(0);
+    }
+
+    private static List<Quest> Listed => Story.Instance.Quests.Where(q => q.HasBegun).ToList();
+
+    private void Open(int page)
+    {
+        _page = page;
+        for (var i = 0; i < Pages.Length; i++)
+        {
+            _tabs[i].Recolour(i == page ? Ui.Cream : Ui.Worn);
+            _tabTexts[i].text = Pages[i];
+            _tabTexts[i].color = i == page ? Ui.Red : Ui.Ink;
+            _pictures[i].SetActive(i == page);
+        }
+
+        if (page == 0) DrawMap();
+        if (page == 1)
+            for (var i = 0; i < _photos.Length; i++)
+                Take(_photos[i], Cast.Friends[i].HasMet ? Cast.Friends[i].Body.transform : null, Cast.Friends[i].HasMet ? Cast.Friends[i].Name : "?");
+        if (page == 2) Take(_self, FindFirstObjectByType<PlayerModeController>().hogRoot.transform, "Me");
         Refresh();
     }
 
     private void Update()
     {
         if (!IsOpen) return;
-        var keys = Keyboard.current;
-        var pad = Gamepad.current;
-        bool Pressed(Key a, Key b, System.Func<Gamepad, UnityEngine.InputSystem.Controls.ButtonControl> button) =>
+        var (keys, pad) = (Keyboard.current, Gamepad.current);
+        bool Pressed(Key a, Key b, System.Func<Gamepad, ButtonControl> button) =>
             keys != null && (keys[a].wasPressedThisFrame || keys[b].wasPressedThisFrame) ||
             pad != null && button(pad).wasPressedThisFrame;
 
-        if (Pressed(Key.D, Key.RightArrow, p => p.dpad.right)) _page = (_page + 1) % Pages.Length;
-        if (Pressed(Key.A, Key.LeftArrow, p => p.dpad.left)) _page = (_page + Pages.Length - 1) % Pages.Length;
-        if (_page == 2)
+        var turn = Pressed(Key.D, Key.RightArrow, p => p.rightShoulder) ? 1 : Pressed(Key.A, Key.LeftArrow, p => p.leftShoulder) ? -1 : 0;
+        if (turn != 0)
         {
-            if (Pressed(Key.W, Key.UpArrow, p => p.dpad.up)) SetVolume(1);
-            if (Pressed(Key.S, Key.DownArrow, p => p.dpad.down)) SetVolume(-1);
-            if (Pressed(Key.Q, Key.Q, p => p.buttonNorth)) Quit();
-            var restarting = keys != null && keys.nKey.isPressed || pad != null && pad.buttonWest.isPressed;
-            _held = restarting ? _held + Time.unscaledDeltaTime : 0f;
-            if (_held > HoldToRestart) Restart();
+            Tick(1.1f);
+            Open((_page + turn + Pages.Length) % Pages.Length);
         }
 
-        Refresh();
+        var rows = _page switch {0 => Listed.Count, 1 => _photos.Length, 3 => 6, _ => 1};
+        var move = Pressed(Key.S, Key.DownArrow, p => p.dpad.down) ? 1 : Pressed(Key.W, Key.UpArrow, p => p.dpad.up) ? -1 : 0;
+        if (move != 0 && rows > 1)
+        {
+            Tick(1f);
+            _rows[_page] = (_rows[_page] + move + rows) % rows;
+        }
+
+        if (Pressed(Key.E, Key.Enter, p => p.buttonSouth)) Choose();
+        var holding = _page == 3 && _rows[3] == 5 &&
+                      (keys != null && (keys.eKey.isPressed || keys.enterKey.isPressed) || pad != null && pad.buttonSouth.isPressed);
+        _held = holding ? _held + Time.unscaledDeltaTime : 0f;
+        if (_held > HoldToRestart) Restart();
+        else Refresh();
     }
 
-    private void SetVolume(int change)
+    private static void Tick(float pitch) => SfxManager.Instance.PlaySfxWithPitch("seedPickup", .15f, pitch);
+
+    private void Choose()
     {
-        _volume = Mathf.Clamp(_volume + change, 0, 10);
-        PlayerPrefs.SetInt("MusicVolume", _volume);
-        SfxManager.Instance.musicMixer.SetFloat("musicVolume", _volume == 0 ? -80f : Mathf.Log10(_volume / 10f) * 20f);
+        if (_page == 0 && Listed.Count > 0 && Listed[_rows[0]] is {IsVisible: true} quest)
+        {
+            Story.Instance.Follow(quest);
+            Toggle();
+        }
+
+        if (_page != 3) return;
+        Tick(1.3f);
+        switch (_rows[3])
+        {
+            case 0:
+                SetMusic((PlayerPrefs.GetInt("MusicVolume", 10) + 2) % 12);
+                break;
+            case 1:
+                SnowCamera.Speed = SnowCamera.Speed >= 2f ? .5f : SnowCamera.Speed + .25f;
+                break;
+            case 2:
+                Ui.TextSize = (Ui.TextSize + 1) % Sizes.Length;
+                break;
+            case 3:
+                Screen.fullScreen = !Screen.fullScreen;
+                break;
+            case 4:
+                Quit();
+                break;
+        }
+    }
+
+    private static void SetMusic(int volume)
+    {
+        PlayerPrefs.SetInt("MusicVolume", volume);
+        SfxManager.Instance.musicMixer.SetFloat("musicVolume", volume == 0 ? -80f : Mathf.Log10(volume / 10f) * 20f);
     }
 
     private static void Quit()
@@ -105,31 +293,131 @@ public class Journal : MonoBehaviour
         UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
     }
 
+    // ---- What the pages say ---------------------------------------------------------------------
+
     private void Refresh()
     {
-        _title.text = $"< {Pages[_page]} >";
-        _hint.text = "A/D: turn page   I: close";
-        _body.text = _page switch
+        _hint.text = Ui.Keys(_page switch
         {
-            0 => ListQuests(),
-            1 => Controls + (Story.Instance.CanDive ? DiveControl : "") + (Story.Instance.CanThrow ? ThrowControl : ""),
-            _ => $"Music  {new string('#', _volume)}{new string('-', 10 - _volume)}\nW/S to change\n\n" +
-                 "Q: save and quit\n\nThe game saves by itself.\n\n" +
-                 (_held > 0f ? $"Starting over {new string('.', (int) (_held * 6f))}" : "Hold N to start over")
+            0 => "W/S choose     {use} follow     A/D turn page     {book} close",
+            1 => "W/S choose     A/D turn page     {book} close",
+            3 => "W/S choose     {use} change     A/D turn page     {book} close",
+            _ => "A/D turn page     {book} close"
+        }).Replace(ColorUtility.ToHtmlStringRGB(Ui.Red), ColorUtility.ToHtmlStringRGB(Ui.Sun));
+        (_left.text, _right.text) = _page switch
+        {
+            0 => (WriteQuests(), ""), 1 => ("", WriteFriend()), 2 => WriteKotte(), _ => WriteSettings()
         };
-    }
-
-    private static string ListQuests()
-    {
-        var text = new StringBuilder();
-        foreach (var quest in Story.Instance.Quests.Where(q => q.IsVisible))
+        if (_page == 1)
         {
-            var progress = quest.Current.Progress is { } p ? " " + p : "";
-            text.Append($"<color=#{ColorUtility.ToHtmlStringRGB(Ui.Gold)}>{quest.Name}</color>\n{quest.Current.Title}{progress}\n");
+            _frame.anchoredPosition = PhotoSpot(_rows[1]) + new Vector2(-1f, -1f);
+            _frame.sizeDelta = new Vector2(PhotoSize + 10f, PhotoSize + 22f);
+            _frame.pivot = Vector2.zero;
         }
 
-        var done = string.Join(", ", Story.Instance.Quests.Where(q => q.IsDone).Select(q => q.Name));
-        if (done != "") text.Append($"<color=#{ColorUtility.ToHtmlStringRGB(Ui.Faded)}>Done: {done}</color>");
-        return text.Length == 0 ? "Nothing to do but play in the snow." : text.ToString();
+        if (_page == 0) MarkMap();
+    }
+
+    private static string Heading(string text) => Ui.Paint(text, Ui.Red) + "\n";
+
+    private string WriteQuests()
+    {
+        var text = new StringBuilder();
+        var stew = Pot.Instance.Beetles + GameWorld.GetPlayer<AfterTheFire.Inventory>().Beetles;
+        var quests = Listed;
+        for (var i = 0; i < quests.Count; i++)
+        {
+            var quest = quests[i];
+            var chosen = i == _rows[0];
+            var mark = quest.IsDone ? Ui.Paint("\u2713", Ui.Green) : quest == Story.Instance.Shown ? Ui.Paint("\u25ba", Ui.Red) : "\u25a1";
+            var name = chosen ? Ui.Paint(quest.Name, Ui.Red) : quest.IsDone ? Ui.Paint(quest.Name, Ui.Faded) : quest.Name;
+            text.Append($"{mark} {name}\n");
+            if (!chosen) continue;
+
+            text.Append($"<indent=11><size=100%>{Ui.Paint(quest.Why ?? "", Ui.Faded)}\n");
+            for (var k = 0; k < quest.Plan.Length; k++)
+            {
+                if (k < quest.PlanDone) text.Append(Ui.Paint("\u2713 " + quest.Plan[k], Ui.Faded) + "\n");
+                else if (k == quest.PlanDone && quest.IsVisible) text.Append(Task(quest) + "\n");
+                else text.Append($"\u25a1 {quest.Plan[k]}\n");
+            }
+
+            if (quest.IsVisible && quest.PlanDone >= quest.Plan.Length) text.Append(Task(quest) + "\n");
+            if (!quest.IsVisible && !quest.IsDone) text.Append(Ui.Paint(quest.Current.Waiting ?? "Nothing to do here right now.", Ui.Green) + "\n");
+
+            // A line starts with the indentation that applies before its line break.
+            text.Remove(text.Length - 1, 1).Append("</indent>\n");
+        }
+
+        text.Append($"\n{Ui.Paint($"Beetles for the stew: {stew} of 4", Ui.Faded)}");
+        return text.ToString();
+    }
+
+    private static string Task(Quest quest) =>
+        $"{Ui.Paint("\u25ba", Ui.Red)} {Ui.Keys(quest.Current.Title)} {Ui.Paint(quest.Current.Progress ?? "", Ui.Green)}";
+
+    private void DrawMap() => _map.Draw(name => Story.Instance.StateOf(name));
+
+    private void MarkMap()
+    {
+        for (var i = 0; i < _flames.Length; i++)
+            _flames[i].enabled = WorldMap.Places[i].island is { } island && Story.Instance.StateOf(island) == IslandState.OnFire &&
+                                 Mathf.Repeat(Time.unscaledTime + i * .2f, 1f) < .8f;
+        _you.anchoredPosition = Round(WorldMap.Spot(GameWorld.GetPlayer<Unity.Transforms.LocalTransform>().Position));
+        var quests = Listed;
+        var target = _rows[0] < quests.Count && quests[_rows[0]].IsVisible ? quests[_rows[0]].Current.Target : null;
+        _target.gameObject.SetActive(target != null);
+        if (target is { } place)
+            _target.anchoredPosition = Round(WorldMap.Spot(place)) + new Vector2(0f, Mathf.Repeat(Time.unscaledTime, 1f) < .5f ? 2f : 3f);
+    }
+
+    private static Vector2 Round(Vector2 spot) => new(Mathf.Round(spot.x), Mathf.Round(spot.y));
+
+    private string WriteFriend()
+    {
+        var friend = Cast.Friends[_rows[1]];
+        Take(_bigPhoto, friend.HasMet ? friend.Body.transform : null, friend.HasMet ? friend.Name : "?");
+        var space = new string('\n', 8);
+        if (!friend.HasMet) return space + "Someone I haven't talked to yet. " + (friend.Clue ?? "");
+        var quest = Story.Instance.Quests.FirstOrDefault(q => q.Friend == friend && q.HasBegun);
+        return space + Heading(friend.Name) + friend.About +
+               (friend.LastWords == null ? "" : $"\n\n{Ui.Paint($"\"{friend.LastWords}\"", Ui.Faded)}") +
+               (quest is {IsVisible: true} ? $"\n\n{Task(quest)}" : "");
+    }
+
+    private static (string, string) WriteKotte()
+    {
+        var story = Story.Instance;
+        var bag = GameWorld.GetPlayer<AfterTheFire.Inventory>();
+        string Skill(bool known, string name, string how) => 
+            known ? $"{name}\n<indent=10>{Ui.Paint(how, Ui.Faded)}</indent>\n" : Ui.Paint("? Not learned yet\n", Ui.Faded);
+        var left = "<indent=84>" + Heading("Kotte") + "Small hedgehog. Good at rolling. Red mittens, blue scarf, a bit of soot.\n\n" +
+                   Heading("In the bag") + $"Beetles {bag.Beetles}\nPine cones {bag.PineCones}\nLogs {bag.Logs}</indent>\n\n\n" +
+                   Heading("What the snow can do") +
+                   "Roll in fresh snow and the ball grows. Lay it down and it stays: walls, ramps, towers. Packed tracks are fast.";
+        var right = Heading("What I can do") +
+                    Skill(true, "Roll", "{move}, and {fast} to go faster") + Skill(true, "Jump", "{jump}, longer for higher") +
+                    Skill(true, "Lay snow", "Hold {build}. The ball shrinks and the snow piles up") +
+                    Skill(true, "Stand up, roll up, talk", "{use}") + Skill(true, "Plant a pine cone", "{throw} on grass, standing up") +
+                    Skill(story.CanDive, "Dive", "Jump, then {use} in the air. Digs deep") +
+                    Skill(story.CanThrow, "Throw snow", "{throw} as a ball");
+        return (left, Ui.Keys(right));
+    }
+
+    private (string, string) WriteSettings()
+    {
+        var music = PlayerPrefs.GetInt("MusicVolume", 10);
+        var rows = new[]
+        {
+            $"Music: {(music == 0 ? "off" : music * 10 + "%")}", $"Camera speed: {SnowCamera.Speed * 100f:0}%", $"Text: {Sizes[Ui.TextSize]}",
+            $"Full screen: {(Screen.fullScreen ? "on" : "off")}", "Save and quit",
+            _held > 0f ? $"Starting over {new string('.', (int) (_held * 5f))}" : "Start over (hold)"
+        };
+        var left = Heading("Settings") + "\n" +
+                   string.Join("\n\n", rows.Select((row, i) => i == _rows[3] ? $"{Ui.Paint("\u25ba " + row, Ui.Red)}" : $"   {row}"));
+        var right = Heading("Good to know") + "\nThe game saves by itself.\n\nPress {next} while playing to unfold the note, and again to " +
+                    "follow another task.\n\nStarting over throws away your islands and all your tracks in the snow.\n\n\n" +
+                    Heading("Made by") + "\nArt: Johan\nCode and design: August\nMusic, sound and effects: Jonas";
+        return (left, Ui.Keys(right));
     }
 }

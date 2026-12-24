@@ -1,20 +1,106 @@
+using System;
+using System.Text.RegularExpressions;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using Object = UnityEngine.Object;
 
-/// Builds the story's interface in the pixel style of the rest. The canvas is 320 by 180 units.
+/// Builds the story's interface out of paper, ink and stickers. It has a canvas of its own with twice as fine pixels as
+/// the world, so that it stays small, and it always fits the screen.
 public static class Ui
 {
-    public static readonly Color Ink = new(.13f, .1f, .19f);
-    public static readonly Color Paper = new(1f, .95f, .86f);
-    public static readonly Color Gold = new(1f, .8f, .35f);
-    public static readonly Color Faded = new(.72f, .68f, .75f);
+    // On paper.
+    public static readonly Color Ink = new(.25f, .17f, .26f);
+    public static readonly Color Faded = new(.58f, .5f, .51f);
+    public static readonly Color Red = new(.75f, .24f, .32f);
+    public static readonly Color Green = new(.33f, .49f, .27f);
+    public static readonly Color Cream = new(.97f, .93f, .83f);
+    public static readonly Color Worn = new(.87f, .79f, .66f);
 
-    /// Lets the world shine through.
-    public static readonly Color Shade = new(.13f, .1f, .19f, .72f);
+    // Straight on the picture.
+    public static readonly Color Snow = new(1f, .98f, .94f);
+    public static readonly Color Sun = new(1f, .8f, .36f);
 
-    private static Sprite _diamond;
+    public const float FontSize = 10f;
+    private const string SizeSetting = "TextSize";
+    private static readonly float[] Widths = {760f, 640f, 540f};
+
+    private static CanvasScaler _scaler;
+    private static RectTransform _world;
+    private static Image _curtain;
+    private static bool _pad;
+
+    public static RectTransform Canvas { get; private set; }
+
+    // ---- Canvas ---------------------------------------------------------------------------------
+
+    public static RectTransform CreateCanvas()
+    {
+        var canvas = new GameObject("StoryCanvas").AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 50;
+        _scaler = canvas.gameObject.AddComponent<CanvasScaler>();
+        _scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        _scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+        TextSize = TextSize;
+        Canvas = (RectTransform) canvas.transform;
+        _world = (RectTransform) GameObject.Find("CameraRenderTexture").transform;
+        return Canvas;
+    }
+
+    /// 0 is small, 1 is normal and 2 is large.
+    public static int TextSize
+    {
+        get => Mathf.Clamp(PlayerPrefs.GetInt(SizeSetting, 1), 0, Widths.Length - 1);
+        set
+        {
+            PlayerPrefs.SetInt(SizeSetting, value);
+            _scaler.referenceResolution = new Vector2(Widths[value], Widths[value] * 9f / 16f);
+        }
+    }
+
+    /// Where something in the world is on the canvas, from its lower left corner. The picture of the world is wider
+    /// than some screens. False if it is behind the camera.
+    public static bool Locate(Vector3 place, out Vector2 spot)
+    {
+        spot = default;
+        var camera = Camera.main;
+        if (!camera || !_world) return false;
+        var view = camera.WorldToViewportPoint(place);
+        var rect = _world.rect;
+        var shown = _world.TransformPoint(rect.xMin + view.x * rect.width, rect.yMin + view.y * rect.height, 0f);
+        var screen = RectTransformUtility.WorldToScreenPoint(EyeOf(_world), shown);
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(Canvas, screen, EyeOf(Canvas), out spot);
+        spot -= Canvas.rect.min;
+        return view.z > 0f;
+    }
+
+    private static Camera EyeOf(RectTransform part)
+    {
+        var canvas = part.GetComponentInParent<Canvas>().rootCanvas;
+        return canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+    }
+
+    /// Black in front of the world, from 0 to 1. Text is in front of it.
+    public static float Curtain
+    {
+        get => _curtain ? _curtain.color.a : 0f;
+        set
+        {
+            if (!_curtain)
+            {
+                _curtain = Box("Curtain", Canvas, Vector2.zero, Vector2.one, Vector2.zero, Vector2.one * 20f, Color.black)
+                    .GetComponent<Image>();
+                _curtain.transform.SetAsFirstSibling();
+            }
+
+            _curtain.color = new Color(.05f, .03f, .07f, value);
+            _curtain.enabled = value > 0f;
+        }
+    }
+
+    // ---- Parts ----------------------------------------------------------------------------------
 
     public static RectTransform Box(string name, Transform parent, Vector2 min, Vector2 max, Vector2 position, Vector2 size,
         Color? color = null)
@@ -34,41 +120,118 @@ public static class Ui
     }
 
     public static TMP_Text Text(string name, Transform parent, Vector2 min, Vector2 max, Vector2 position, Vector2 size,
-        Color color, TextAlignmentOptions alignment = TextAlignmentOptions.TopLeft)
+        Color color, TextAlignmentOptions alignment = TextAlignmentOptions.TopLeft, int zoom = 1)
     {
         var text = Box(name, parent, min, max, position, size).gameObject.AddComponent<TextMeshProUGUI>();
         text.font = Story.Instance.assets.font;
-        text.fontSize = 8f;
-        text.lineSpacing = 35f;
+        text.fontSize = FontSize * zoom;
+        text.lineSpacing = 10f;
         text.color = color;
         text.alignment = alignment;
         text.raycastTarget = false;
         return text;
     }
 
-    public static Sprite Diamond()
+    public static RawImage Picture(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, Texture texture)
     {
-        if (_diamond) return _diamond;
-        const int size = 9;
-        var texture = new Texture2D(size, size) {filterMode = FilterMode.Point};
-        for (var y = 0; y < size; y++)
-        for (var x = 0; x < size; x++)
-            texture.SetPixel(x, y, Mathf.Abs(x - 4) + Mathf.Abs(y - 4) <= 4 ? Color.white : Color.clear);
-        texture.Apply();
-        return _diamond = Sprite.Create(texture, new Rect(0, 0, size, size), Vector2.one * .5f, 1f);
+        var picture = Box(name, parent, anchor, anchor, position, size).gameObject.AddComponent<RawImage>();
+        picture.texture = texture;
+        picture.raycastTarget = false;
+        return picture;
     }
+
+    /// Draws a small picture from rows of letters: '#' is white, 'o' is ink and the rest is clear.
+    public static Texture2D Draw(params string[] rows)
+    {
+        var texture = new Texture2D(rows[0].Length, rows.Length, TextureFormat.RGBA32, false) {filterMode = FilterMode.Point};
+        for (var y = 0; y < rows.Length; y++)
+        for (var x = 0; x < rows[0].Length; x++)
+            texture.SetPixel(x, rows.Length - 1 - y, rows[y][x] switch {'#' => Color.white, 'o' => Ink, _ => Color.clear});
+        texture.Apply();
+        return texture;
+    }
+
+    public static string Paint(string text, Color colour) => $"<color=#{ColorUtility.ToHtmlStringRGB(colour)}>{text}</color>";
+
+    // ---- Keys -----------------------------------------------------------------------------------
+
+    /// Texts name keys like {use}. The player sees the name on what they hold in their hands.
+    public static string Keys(string text)
+    {
+        if (text == null || text.IndexOf('{') < 0) return text;
+        if (Gamepad.current is { } pad && (Keyboard.current == null || pad.lastUpdateTime > Keyboard.current.lastUpdateTime)) _pad = true;
+        else if (Keyboard.current != null) _pad = false;
+        foreach (var (name, key, button) in Names) text = text.Replace(name, Paint(_pad ? button : key, Red));
+        return text;
+    }
+
+    private static readonly (string, string, string)[] Names =
+    {
+        ("{use}", "E", "B"), ("{build}", "CTRL", "LT"), ("{jump}", "SPACE", "A"), ("{throw}", "Q", "X"),
+        ("{fast}", "SHIFT", "RT"), ("{next}", "TAB", "D-PAD UP"), ("{book}", "ESC", "START"), ("{move}", "WASD", "LEFT STICK"),
+        ("{look}", "MOUSE", "RIGHT STICK"), ("{page}", "A/D", "LB/RB")
+    };
+
+    /// The frame in which a test presses the key for talking.
+    public static int BotPressesIn { get; set; } = -1;
 
     /// Goes on to the next line of a conversation, or starts one.
     public static bool ConfirmPressed =>
-        Keyboard.current is { } keys && (keys.eKey.wasPressedThisFrame || keys.spaceKey.wasPressedThisFrame ||
-                                         keys.enterKey.wasPressedThisFrame) ||
-        Gamepad.current is { } pad && (pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame);
+        BotPressesIn == Time.frameCount || !Story.Instance.Journal.IsOpen &&
+        (Keyboard.current is { } keys && (keys.eKey.wasPressedThisFrame || keys.spaceKey.wasPressedThisFrame ||
+                                          keys.enterKey.wasPressedThisFrame) ||
+         Mouse.current is { } mouse && mouse.leftButton.wasPressedThisFrame ||
+         Gamepad.current is { } pad && (pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame));
 
     public static bool TalkPressed =>
+        BotPressesIn == Time.frameCount ||
         Keyboard.current is { } keys && keys.eKey.wasPressedThisFrame ||
         Gamepad.current is { } pad && pad.buttonEast.wasPressedThisFrame;
 
     public static bool NextQuestPressed =>
         Keyboard.current is { } keys && keys.tabKey.wasPressedThisFrame ||
         Gamepad.current is { } pad && pad.dpad.up.wasPressedThisFrame;
+}
+
+/// Text that can be read on top of any picture: it has an edge of ink.
+public class OutlinedText : MonoBehaviour
+{
+    private static readonly Regex Colours = new("<.*?>");
+    private TMP_Text[] _copies;
+
+    public static OutlinedText Add(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, Color colour,
+        int zoom = 1)
+    {
+        var box = Ui.Box(name, parent, anchor, anchor, position, size);
+        var text = box.gameObject.AddComponent<OutlinedText>();
+        text._copies = new TMP_Text[9];
+        for (var i = 0; i < 9; i++)
+        {
+            // The middle one goes last, on top of the others.
+            var k = (i + 5) % 9;
+            var offset = new Vector2(k % 3 - 1, k / 3 - 1) * zoom;
+            text._copies[i] = Ui.Text("Text", box, Vector2.zero, Vector2.one, offset, Vector2.zero, i == 8 ? colour : Ui.Ink,
+                TextAlignmentOptions.Center, zoom);
+        }
+
+        return text;
+    }
+
+    public string Value
+    {
+        set
+        {
+            if (_copies[8].text == value) return;
+            foreach (var copy in _copies) copy.text = Colours.Replace(value, "");
+            _copies[8].text = value;
+        }
+    }
+
+    public float Alpha
+    {
+        set
+        {
+            foreach (var copy in _copies) copy.alpha = value;
+        }
+    }
 }

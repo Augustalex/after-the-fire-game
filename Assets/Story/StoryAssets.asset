@@ -22,14 +22,18 @@ MonoBehaviour:
   - {fileID: 919132149155446097, guid: dab0885b7bfe244e09f6b8b2b2263578, type: 3}
   - {fileID: 919132149155446097, guid: d0d1f16964f4e43a69cb1f36bb855db6, type: 3}
   - {fileID: 919132149155446097, guid: 63837c6bdc095411183e1ad52b36215e, type: 3}
+  - {fileID: 919132149155446097, guid: 29c64370441db46c39ea16bd865dd898, type: 3}
   - {fileID: 919132149155446097, guid: a01886391c6524291b70dda95b0dced8, type: 3}
   - {fileID: 919132149155446097, guid: a1dfa3d3644894bb9b0ad1e32dce6c98, type: 3}
+  - {fileID: 919132149155446097, guid: c12c48b03324749dcb27eff9a3143316, type: 3}
+  - {fileID: 919132149155446097, guid: 6350abc44c2cf417a8a2c451cade8397, type: 3}
   - {fileID: 919132149155446097, guid: c0d19adaf67734c8784a57d276197dc3, type: 3}
   - {fileID: 919132149155446097, guid: 9eef9d8b94f2f45fab108c3c7722acd2, type: 3}
   - {fileID: 919132149155446097, guid: 306e267a9ccbb4f48a1d11ea4a32d312, type: 3}
   - {fileID: 919132149155446097, guid: 0d724c5018c784f6b85cf8f26f10301c, type: 3}
   - {fileID: 919132149155446097, guid: ba26124c25abd46589f57630e6af63cc, type: 3}
   - {fileID: 919132149155446097, guid: a7e429726b6fe4de9a5fb6d43aad9c2c, type: 3}
+  - {fileID: 919132149155446097, guid: 1824bf262929741deaf8145a31053c79, type: 3}
   - {fileID: 919132149155446097, guid: c38c9b2235eaa4746910e0912c5735fe, type: 3}
   - {fileID: 919132149155446097, guid: 8578baacd3e074c009c4e0affc862ca8, type: 3}
   - {fileID: 919132149155446097, guid: 41bdb9d72880c4d0681fbcb77b194547, type: 3}
@@ -39,10 +43,16 @@ MonoBehaviour:
   - {fileID: 919132149155446097, guid: e457aae52ed824fd2b55a95810d6d443, type: 3}
   - {fileID: 919132149155446097, guid: e995f8b7679454ca7bf4938a83c18c99, type: 3}
   flowers:
-  - {fileID: 6246807200971763980, guid: 70633fbb846e1a842974cffe2c7cb0f0, type: 3}
-  - {fileID: 746816927934656620, guid: cbaf12cc8f7cc0947acaf864207fc235, type: 3}
-  - {fileID: 3803373537827081012, guid: 263b042f4cc6ed440acb6973fc64d1a2, type: 3}
+  - {fileID: 919132149155446097, guid: 29c64370441db46c39ea16bd865dd898, type: 3}
+  - {fileID: 919132149155446097, guid: c12c48b03324749dcb27eff9a3143316, type: 3}
+  - {fileID: 919132149155446097, guid: 1824bf262929741deaf8145a31053c79, type: 3}
   snow: {fileID: 2100000, guid: f6d8695e3bde640d4add8656c0556761, type: 2}
-  font: {fileID: 11400000, guid: 7175cd68522380d47b94b82a821ad78e, type: 2}
+  font: {fileID: 11400000, guid: cab4a8ea8b9154ee4bc9ed32f7af665a, type: 2}
+  smoke: {fileID: 2100000, guid: 20e9cdd34cbd04da8a30fd5bf9e626fd, type: 2}
+  logo: {fileID: 2800000, guid: 37e4d9a29afc0e34fbc1b4c56b410e72, type: 3}
+  icons:
+  - {fileID: 2800000, guid: 9dc25ca2e117b08418bd21ffa90662ed, type: 3}
+  - {fileID: 2800000, guid: 0f6ff0f1e6e71b24f969edbb170eff45, type: 3}
+  - {fileID: 2800000, guid: 1319a312c8f59fd4f88ff348ddddaf02, type: 3}
   cheer: {fileID: 8300000, guid: 2b68167e1e8783c43a8b4cc85cbf2cdf, type: 3}
   fireworks: {fileID: 8300000, guid: a57dd5a6901548c43bbcbc6ffe0abbc0, type: 3}

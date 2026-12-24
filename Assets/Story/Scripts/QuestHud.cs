@@ -1,125 +1,316 @@
 using System.Collections;
 using System.Linq;
+using System.Text;
+using AfterTheFire;
 using TMPro;
+using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// Shows the current quest, a marker that points the way, and big news.
+/// What is on the screen while playing: a note with the current quest, a marker that points the way, the minimap, what is
+/// in the bag, and big news.
 public class QuestHud : MonoBehaviour
 {
-    private const float Margin = 14f;
-    private const float Width = 186f;
+    private const float Margin = 18f;
+    private const float NoteWidth = 168f;
 
-    private RectTransform _canvas;
+    /// The note shows the whole plan for a while when something changes, and then folds up.
+    private const float UnfoldedFor = 9f;
+    private const float MapRadius = 30f;
+
     private GameObject _root;
-    private TMP_Text _title;
-    private TMP_Text _task;
-    private RectTransform _panel;
+    private RectTransform _note;
+    private Paper _paper;
+    private TMP_Text _text;
     private RectTransform _marker;
-    private RectTransform _label;
-    private Image _markerImage;
-    private TMP_Text _distance;
-    private TMP_Text _news;
-    private GameObject _newsBox;
+    private RectTransform _arrow;
+    private OutlinedText _distance;
+    private Transform _map;
+    private Camera _mapCamera;
+    private RectTransform _mapPlayer;
+    private RawImage[] _mapMarks;
+    private GameObject[] _bag;
+    private OutlinedText[] _bagCounts;
+    private RectTransform _news;
+    private Paper _newsPaper;
+    private TMP_Text _newsTitle;
+    private TMP_Text _newsText;
+    private RectTransform _hint;
+    private Paper _hintPaper;
+    private TMP_Text _hintText;
+    private float _hintUntil;
     private Coroutine _celebration;
-    private float _highlight;
+    private float _unfoldedUntil;
+    private float _ticked = -10f;
+    private float _hidden = 1f;
+
+    // ---- Setup ----------------------------------------------------------------------------------
 
     public void Build(Transform canvas)
     {
-        _canvas = (RectTransform) canvas;
-        _root = Ui.Box("Quest", canvas, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
-        _root.transform.SetAsFirstSibling();
-        _panel = Ui.Box("Panel", _root.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(4f, -28f),
-            new Vector2(Width, 30f), Ui.Shade);
-        _title = Ui.Text("Title", _panel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(5f, -5f),
-            new Vector2(Width - 10f, 10f), Ui.Gold);
-        _task = Ui.Text("Task", _panel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(5f, -16f),
-            new Vector2(Width - 10f, 60f), Ui.Paper);
+        _root = Ui.Box("Hud", canvas, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
+        var corner = new Vector2(0f, 1f);
+        _note = Ui.Box("Note", _root.transform, corner, corner, new Vector2(10f, -10f), new Vector2(NoteWidth, 40f));
+        _paper = Paper.Add(_note, Ui.Cream, 11);
+        _text = Ui.Text("Text", _note, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-16f, -12f), Ui.Ink);
+        BuildMarker();
+        BuildMap();
+        BuildBag();
 
-        _marker = Ui.Box("Marker", _root.transform, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(9f, 9f), Ui.Gold);
-        _marker.pivot = Vector2.one * .5f;
-        _markerImage = _marker.GetComponent<Image>();
-        _markerImage.sprite = Ui.Diamond();
-        _label = Ui.Box("Label", _marker, new Vector2(.5f, 0f), new Vector2(.5f, 0f), Vector2.zero, new Vector2(36f, 11f),
-            Ui.Shade);
-        _label.pivot = new Vector2(.5f, 1f);
-        _distance = Ui.Text("Distance", _label, Vector2.zero, Vector2.one, new Vector2(.5f, -.5f), Vector2.zero, Ui.Paper,
-            TextAlignmentOptions.Center);
+        _news = Ui.Box("News", canvas, new Vector2(.5f, .72f), new Vector2(.5f, .72f), Vector2.zero, new Vector2(240f, 50f));
+        _newsPaper = Paper.Add(_news, Ui.Cream, 23);
+        _newsTitle = Ui.Text("Title", _news, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -8f), new Vector2(-10f, 20f), Ui.Red,
+            TextAlignmentOptions.Top, 2);
+        _newsText = Ui.Text("Text", _news, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-16f, -16f), Ui.Ink,
+            TextAlignmentOptions.Bottom);
+        _news.gameObject.SetActive(false);
 
-        var box = Ui.Box("News", canvas, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0f, -6f),
-            new Vector2(270f, 46f), Ui.Ink);
-        _newsBox = box.gameObject;
-        _news = Ui.Text("Text", box, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-8f, -8f), Ui.Gold,
+        _hint = Ui.Box("Hint", canvas, new Vector2(.5f, 0f), new Vector2(.5f, 0f), new Vector2(0f, 16f), new Vector2(100f, 20f));
+        _hintPaper = Paper.Add(_hint, Ui.Worn, 31);
+        _hintText = Ui.Text("Text", _hint, Vector2.zero, Vector2.one, new Vector2(0f, 0f), Vector2.zero, Ui.Ink,
             TextAlignmentOptions.Center);
-        _newsBox.SetActive(false);
-        _marker.gameObject.SetActive(false);
+        _hint.gameObject.SetActive(false);
+        _root.SetActive(false);
     }
 
-    /// A quest moved on.
-    public void Announce(Quest quest) => _highlight = 1f;
+    private void BuildMarker()
+    {
+        _marker = Ui.Box("Marker", _root.transform, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
+        _marker.pivot = Vector2.one * .5f;
+        var arrow = Ui.Picture("Arrow", _marker, Vector2.one * .5f, Vector2.zero, new Vector2(11f, 9f), Ui.Draw(
+            ".ooooooooo.",
+            "o#########o",
+            "o#########o",
+            ".o#######o.",
+            "..o#####o..",
+            "...o###o...",
+            "....o#o....",
+            ".....o.....",
+            "..........."));
+        arrow.color = Ui.Sun;
+        _arrow = arrow.rectTransform;
+        _distance = OutlinedText.Add("Distance", _marker, Vector2.one * .5f, new Vector2(0f, 11f), new Vector2(60f, 12f), Ui.Snow);
+    }
 
-    public void Celebrate(string news, float seconds = 5f, bool duringScene = false)
+    /// The minimap of the original game moves over to this canvas.
+    private void BuildMap()
+    {
+        var old = GameObject.Find("InGameGUI").GetComponentsInChildren<RawImage>(true).First(image => image.name == "Minimap");
+        _map = old.transform.parent.parent;
+        _map.SetParent(_root.transform, false);
+        var place = (RectTransform) _map;
+        place.anchorMin = place.anchorMax = place.pivot = Vector2.one;
+        place.anchoredPosition = new Vector2(-12f, -12f);
+        place.localScale = Vector3.one * (MapRadius * 2f / place.rect.width);
+        _mapCamera = FindObjectsByType<Camera>().First(camera => camera.name == "MinimapCamera");
+
+        var marks = Ui.Box("Marks", _root.transform, Vector2.one, Vector2.one, new Vector2(-12f, -12f), Vector2.one * MapRadius * 2f);
+        var dot = Ui.Draw(".ooo.", "o###o", "o###o", "o###o", ".ooo.");
+        _mapMarks = Enumerable.Range(0, 6)
+            .Select(_ => Ui.Picture("Mark", marks, Vector2.one * .5f, Vector2.zero, Vector2.one * 5f, dot)).ToArray();
+        var player = Ui.Picture("Player", marks, Vector2.one * .5f, Vector2.zero, new Vector2(7f, 7f),
+            Ui.Draw("...o...", "..o#o..", "..o#o..", ".o###o.", ".o###o.", "o##o##o", ".oo.oo."));
+        player.color = new Color(1f, .5f, .6f);
+        _mapPlayer = player.rectTransform;
+    }
+
+    private void BuildBag()
+    {
+        var icons = Story.Instance.assets.icons;
+        _bag = new GameObject[icons.Length];
+        for (var i = 0; i < icons.Length; i++)
+        {
+            var size = new Vector2(icons[i].width, icons[i].height);
+            var item = Ui.Picture(icons[i].name, _root.transform, Vector2.zero, Vector2.zero, size, icons[i]);
+            item.rectTransform.pivot = Vector2.zero;
+            _bag[i] = item.gameObject;
+        }
+
+        _bagCounts = icons.Select((_, i) => OutlinedText.Add("Count", _bag[i].transform, new Vector2(1f, 0f), new Vector2(6f, 5f),
+            new Vector2(24f, 12f), Ui.Snow)).ToArray();
+    }
+
+    // ---- News and hints -------------------------------------------------------------------------
+
+    /// A quest moved on.
+    public void Announce(Quest quest)
+    {
+        _ticked = Time.time;
+        Unfold();
+    }
+
+    public bool IsUnfolded => Time.time < _unfoldedUntil;
+    public void Unfold() => _unfoldedUntil = Time.time + UnfoldedFor;
+
+    /// The first line is the headline.
+    public void Celebrate(string news, float seconds = 4.5f, bool duringScene = false)
     {
         if (_celebration != null) StopCoroutine(_celebration);
-        _celebration = StartCoroutine(ShowNews(news, seconds, duringScene));
+        _celebration = StartCoroutine(ShowNews(Ui.Keys(news), seconds, duringScene));
     }
 
     private IEnumerator ShowNews(string news, float seconds, bool duringScene)
     {
+        _news.gameObject.SetActive(false);
         while (Story.Instance.Dialogue.IsOpen || Story.Instance.InScene && !duringScene) yield return null;
-        _news.text = news;
-        _newsBox.SetActive(true);
-        Props.Pop(_newsBox);
-        yield return new WaitForSeconds(seconds);
-        _newsBox.SetActive(false);
+        var split = news.IndexOf('\n');
+        _newsTitle.text = split < 0 ? news : news[..split];
+        _newsText.text = split < 0 ? "" : news[(split + 1)..];
+        var text = _newsText.text == "" ? Vector2.zero : _newsText.GetPreferredValues(_newsText.text);
+        _news.sizeDelta = new Vector2(Mathf.Ceil(Mathf.Max(_newsTitle.GetPreferredValues(_newsTitle.text).x, text.x) + 28f),
+            Mathf.Ceil(text.y + (text.y > 0f ? 42f : 34f)));
+        _newsPaper.Fit(_news.sizeDelta);
+        _news.gameObject.SetActive(true);
+        for (var t = 0f; t < seconds; t += Time.deltaTime)
+        {
+            // Drops in from above and is pulled away again.
+            var away = Mathf.Max(1f - t / .25f, 1f - (seconds - t) / .25f, 0f);
+            _news.anchoredPosition = new Vector2(0f, Mathf.Round(away * away * 130f));
+            yield return null;
+        }
+
+        _news.gameObject.SetActive(false);
     }
+
+    /// Something small to know, right now.
+    public void Hint(string text, float seconds = 5f)
+    {
+        _hintText.text = Ui.Keys(text);
+        var size = _hintText.GetPreferredValues(_hintText.text);
+        _hint.sizeDelta = new Vector2(Mathf.Ceil(size.x + 22f), Mathf.Ceil(size.y + 11f));
+        _hintPaper.Fit(_hint.sizeDelta);
+        _hintUntil = Time.time + seconds;
+    }
+
+    public void HideHint() => _hintUntil = 0f;
+
+    // ---- Every frame ----------------------------------------------------------------------------
 
     public void Show(Quest quest)
     {
-        var visible = quest is {IsVisible: true} && !Story.Instance.Dialogue.IsOpen && !Story.Instance.InScene;
-        if (_root.activeSelf != visible) _root.SetActive(visible);
-        if (!visible) return;
+        var story = Story.Instance;
+        var busy = story.Dialogue.IsOpen || story.InScene || story.Journal.IsOpen || !story.IsReady;
+        _hint.gameObject.SetActive(Time.time < _hintUntil && !story.Dialogue.IsOpen && !story.Journal.IsOpen);
+        _root.SetActive(!busy);
+        if (busy)
+        {
+            // Time to read starts after the conversation.
+            if (_unfoldedUntil > Time.time) _unfoldedUntil += Time.deltaTime;
+            if (_ticked + 1f > Time.time) _ticked += Time.deltaTime;
+            _hidden = 1f;
+            return;
+        }
 
-        _highlight = Mathf.Max(0f, _highlight - Time.deltaTime * .4f);
-        var others = Story.Instance.Quests.Count(q => q.IsVisible) - 1;
-        _title.text = others > 0 ? $"{quest.Name} (TAB +{others})" : quest.Name;
-        var progress = quest.Current.Progress;
-        _task.text = progress == null ? quest.Current.Title : $"{quest.Current.Title} {progress}";
-        _task.color = Color.Lerp(Ui.Paper, Ui.Gold, Mathf.PingPong(_highlight * 8f, 1f) * Mathf.Ceil(_highlight));
-        var height = _task.GetPreferredValues(_task.text, Width - 10f, 0f).y;
-        _panel.sizeDelta = new Vector2(Width, 20f + height);
+        // Slides in from the side.
+        _hidden = Mathf.MoveTowards(_hidden, quest is {IsVisible: true} ? 0f : 1f, Time.deltaTime * 4f);
+        _note.anchoredPosition = new Vector2(Mathf.Round(10f - _hidden * _hidden * (NoteWidth + 20f)), -10f);
+        ShowMap(quest);
+        ShowBag();
+        if (quest is not {IsVisible: true})
+        {
+            _marker.gameObject.SetActive(false);
+            return;
+        }
+
+        var text = Write(quest, Time.time < _unfoldedUntil);
+        if (text != _text.text)
+        {
+            _text.text = text;
+            _note.sizeDelta = new Vector2(NoteWidth, Mathf.Ceil(_text.GetPreferredValues(text, NoteWidth - 16f, 0f).y) + 13f);
+            _paper.Fit(_note.sizeDelta);
+        }
+
         PlaceMarker(quest.Current.Target);
+    }
+
+    private string Write(Quest quest, bool unfolded)
+    {
+        var text = new StringBuilder(Ui.Paint(quest.Goal ?? quest.Name, Ui.Red));
+        var task = Ui.Keys(quest.Current.Title);
+        if (quest.Current.Progress is { } progress) task += " " + Ui.Paint(progress, Ui.Green);
+
+        // What was just ticked off stays for a moment.
+        if (unfolded)
+            for (var i = 0; i < quest.PlanDone; i++) text.Append($"\n{Ui.Paint("\u2713 " + quest.Plan[i], Ui.Faded)}");
+        var blink = Time.time - _ticked < 1.2f && Mathf.Repeat(Time.time, .3f) < .15f;
+        var arrow = Ui.Paint("\u25ba", blink ? Ui.Cream : Ui.Red);
+        if (unfolded && quest.Current.Part is { } part) text.Append($"\n{arrow} {part}\n<indent=9>{task}</indent>");
+        else text.Append($"\n{arrow} <indent=9>{task}</indent>");
+        if (!unfolded) return text.ToString();
+
+        var next = quest.PlanDone + (quest.Current.Part != null ? 1 : 0);
+        for (var i = next; i < quest.Plan.Length; i++) text.Append($"\n{Ui.Paint("\u25a1 " + quest.Plan[i], Ui.Faded)}");
+        var others = Story.Instance.Quests.Where(q => q.IsVisible && q != quest).Select(q => q.Name).ToArray();
+        if (others.Length > 0) text.Append($"\n{Ui.Keys("{next}")} {Ui.Paint("also: " + string.Join(", ", others), Ui.Faded)}");
+        return text.ToString();
     }
 
     /// Floats over the target, or sits at the edge of the screen in its direction.
     private void PlaceMarker(Vector3? target)
     {
-        var camera = Camera.main;
-        _marker.gameObject.SetActive(target != null && camera);
-        if (target is not { } place || !camera) return;
+        _marker.gameObject.SetActive(target != null);
+        if (target is not { } place) return;
 
-        var view = camera.WorldToViewportPoint(place);
-        var size = _canvas.rect.size;
-        var spot = new Vector2(view.x * size.x, view.y * size.y);
+        var inFront = Ui.Locate(place, out var spot);
+        var size = Ui.Canvas.rect.size;
         var middle = size * .5f;
-        var outside = view.z < 0f || spot.x < Margin || spot.y < Margin || spot.x > size.x - Margin || spot.y > size.y - Margin;
-        if (outside)
+        var turn = 0f;
+        if (!inFront || spot.x < Margin || spot.y < Margin || spot.x > size.x - Margin || spot.y > size.y - Margin - 14f)
         {
             var direction = spot - middle;
-            if (view.z < 0f) direction = -direction;
+            if (!inFront) direction = -direction;
             if (direction == Vector2.zero) direction = Vector2.down;
             var reach = middle - Vector2.one * Margin;
             var scale = Mathf.Min(reach.x / Mathf.Max(.01f, Mathf.Abs(direction.x)),
                 reach.y / Mathf.Max(.01f, Mathf.Abs(direction.y)));
             spot = middle + direction * scale;
+
+            // The minimap has the upper right corner.
+            spot.y = Mathf.Min(spot.y, size.y - 34f);
+            if (spot.x > size.x - 90f) spot.y = Mathf.Min(spot.y, size.y - 90f);
+            turn = Mathf.Round((Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg + 90f) / 90f) * 90f;
         }
 
-        _marker.anchoredPosition = spot;
-        _markerImage.color = Color.Lerp(Ui.Gold, Color.white, Mathf.PingPong(Time.unscaledTime * 1.5f, 1f) * .5f);
-        var player = GameWorld.GetPlayer<Unity.Transforms.LocalTransform>().Position;
-        _distance.text = $"{Vector3.Distance(player, place):0}m";
-        // Under the marker there is no room at the bottom of the screen.
-        _label.anchoredPosition = new Vector2(0f, spot.y < Margin + 10f ? 22f : -2f);
-        _label.sizeDelta = new Vector2(_distance.text.Length * 8f + 5f, 11f);
+        // The note covers the upper left corner.
+        if (spot.x < NoteWidth + 24f) spot.y = Mathf.Min(spot.y, size.y - _note.sizeDelta.y - 34f);
+
+        var bob = turn == 0f && Mathf.Repeat(Time.time, 1f) < .5f ? 1f : 0f;
+        _marker.anchoredPosition = new Vector2(Mathf.Round(spot.x), Mathf.Round(spot.y) + bob);
+        _arrow.localRotation = Quaternion.Euler(0f, 0f, turn);
+        var distance = Vector3.Distance(GameWorld.GetPlayer<LocalTransform>().Position, place);
+        _distance.Value = distance > 8f ? $"{distance:0} m" : "";
+    }
+
+    private void ShowMap(Quest shown)
+    {
+        Vector3 player = GameWorld.GetPlayer<LocalToWorld>().Position;
+        _mapPlayer.localRotation = Quaternion.Euler(0f, 0f, -Camera.main.transform.eulerAngles.y);
+        var i = 0;
+        foreach (var quest in Story.Instance.Quests.Where(q => q.IsVisible && q.Current.Target != null).OrderBy(q => q == shown))
+        {
+            if (i == _mapMarks.Length) break;
+            var way = quest.Current.Target.Value - player;
+            var spot = new Vector2(way.x, way.z) * (MapRadius / _mapCamera.orthographicSize);
+            _mapMarks[i].rectTransform.anchoredPosition = Vector2.ClampMagnitude(spot, MapRadius - 1f);
+            _mapMarks[i].color = quest == shown ? Ui.Sun : new Color(.8f, .8f, .85f);
+            _mapMarks[i++].enabled = true;
+        }
+
+        for (; i < _mapMarks.Length; i++) _mapMarks[i].enabled = false;
+    }
+
+    private void ShowBag()
+    {
+        var bag = GameWorld.GetPlayer<AfterTheFire.Inventory>();
+        var x = 10f;
+        for (var i = 0; i < _bag.Length; i++)
+        {
+            var count = i switch {0 => bag.Beetles, 1 => bag.PineCones, _ => bag.Logs};
+            _bag[i].SetActive(count > 0);
+            if (count == 0) continue;
+            ((RectTransform) _bag[i].transform).anchoredPosition = new Vector2(x, 10f);
+            _bagCounts[i].Value = count.ToString();
+            x += 40f;
+        }
     }
 }

@@ -59,7 +59,12 @@ namespace AfterTheFire
         private Random _random;
         private int2 _iceCenter = int.MaxValue;
 
+        private readonly Queue<(BlobAssetReference<Collider> collider, double since)> _released = new();
+
         public int LoadedTiles => _tiles.Count;
+
+        /// Loads the world around this place instead of around the player, for looking at something far away.
+        public float3? Focus { get; set; }
 
         /// True once every tile in view exists.
         public bool IsReady { get; private set; }
@@ -81,6 +86,7 @@ namespace AfterTheFire
         /// Forgets the whole world, for when the scene is loaded again.
         public void Clear()
         {
+            Focus = null;
             CompleteDependency();
             UnloadTiles(int.MaxValue / 2, 0);
             _tracks.Clear();
@@ -113,6 +119,7 @@ namespace AfterTheFire
             foreach (var tile in _tiles.Values) UnityEngine.Object.DestroyImmediate(tile.Mesh);
             foreach (var (mesh, _) in _spareMeshes) UnityEngine.Object.DestroyImmediate(mesh);
             foreach (var owner in SystemAPI.Query<RefRO<SnowColliderOwner>>()) owner.ValueRO.Value.Dispose();
+            DisposeReleased(double.MaxValue);
         }
 
         protected override void OnUpdate()
@@ -124,9 +131,11 @@ namespace AfterTheFire
             // The islands have to be in the physics world before anything is placed around them.
             if (!SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics) || physics.NumBodies == 0) return;
 
-            var position = SystemAPI.GetComponent<LocalTransform>(SystemAPI.GetSingletonEntity<Player>()).Position;
+            var position = Focus ??
+                SystemAPI.GetComponent<LocalTransform>(SystemAPI.GetSingletonEntity<Player>()).Position;
             var center = SnowField.Tile(position.xz);
 
+            DisposeReleased(SystemAPI.Time.ElapsedTime - 1.0);
             LoadIce(position, world);
             UnloadTiles(center, world.ViewDistance + UnloadMargin);
             LoadTiles(center, world);
@@ -271,7 +280,7 @@ namespace AfterTheFire
                 var collider = EntityManager.GetComponentData<SnowColliderOwner>(live.Entity).Value;
                 EntityManager.DestroyEntity(live.Entity);
                 EntityManager.RemoveComponent<SnowColliderOwner>(live.Entity);
-                collider.Dispose();
+                _released.Enqueue((collider, SystemAPI.Time.ElapsedTime));
                 _spareMeshes.Push((live.Mesh, live.MeshId));
                 _tiles.Remove(tile);
             }
@@ -288,6 +297,12 @@ namespace AfterTheFire
                 field.Loaded.Remove(tile);
                 field.Touched.Remove(tile);
             }
+        }
+
+        /// The physics world points at a collider until it is built again, and others may still cast rays before that.
+        private void DisposeReleased(double before)
+        {
+            while (_released.Count > 0 && _released.Peek().since <= before) _released.Dequeue().collider.Dispose();
         }
 
         public Mesh GetMesh(int2 tile) => _tiles.TryGetValue(tile, out var live) ? live.Mesh : null;

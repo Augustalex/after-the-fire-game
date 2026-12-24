@@ -45,6 +45,10 @@ public static class PlayBot
         Time.captureFramerate = 60;
         Dialogue.AutoAdvance = true;
         yield return WaitFor(() => GameWorld.IsAlive && Story.Instance.IsReady, 12f, "the game to start");
+
+        // A new game begins with a scene.
+        yield return Seconds(.2f);
+        yield return WaitFor(() => !Story.Instance.InScene, 12f, "the first scene to end");
     }
 
     public static void CloseGame()
@@ -385,12 +389,16 @@ public static class PlayBot
                 yield return StandAt(logs.Place + Vector3.up);
                 break;
             case GoTo go:
-                yield return StandAt(go.Place + Vector3.up);
+                if (go.Flat) yield return BallAt(go.Place + Vector3.back * 30f, 1f);
+                else yield return StandAt(go.Place + Vector3.up);
                 break;
             case GrowBall:
                 yield return BallAt(OnSnow(), .5f);
                 var away = (Vector3) Position + Vector3.back * 300f;
                 yield return DriveTo(() => away, () => !step.Equals(null) && GameWorld.GetPlayer<Ball>().Growth > .7f, 15f, "grow");
+                break;
+            case Douse douse:
+                foreach (var fire in douse.Fires) yield return BallAt(fire + Vector3.right * .5f, 1.8f);
                 break;
             case DigUp dig:
                 yield return Dig(dig);

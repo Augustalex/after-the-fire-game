@@ -14,16 +14,17 @@ public class StoryTests
 {
     private const int Done = 999;
 
-    /// The first seven steps at home lead up to the journey.
-    private const int SentOut = 7;
 
     private static SaveGame Saved(string test) => test switch
     {
-        nameof(EveryFriendCanBeReached) or nameof(TwinsBecomeFriends) or nameof(TinyHillCanBeFinished) or nameof(MountainCanBeFinished) =>
-            Save(("home", SentOut)),
-        nameof(FrostEndsInSpring) => Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("hill", Done),
-            ("mountain", Done)),
-        nameof(GameIsSavedAndContinued) or nameof(StartingOverGivesANewGame) => Save(("home", SentOut), ("hill", 6)),
+        nameof(EveryFriendCanBeReached) or nameof(TwinsBecomeFriends) => Save(("home", Done)),
+        nameof(TinyHillCanBeFinished) => Save(("home", Done), ("carpenter", Done)),
+        nameof(MountainCanBeFinished) =>
+            Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("twins", Done), ("hill", Done)),
+        nameof(FrostEndsInSpring) => Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("twins", Done), ("hill", Done),
+            ("mountain", Done), ("stew", Done)),
+        nameof(GameIsSavedAndContinued) or nameof(StartingOverGivesANewGame) =>
+            Save(("home", Done), ("carpenter", Done), ("hill", 8)),
         _ => null
     };
 
@@ -54,25 +55,26 @@ public class StoryTests
     [UnityTest, Timeout(300000)]
     public IEnumerator HomeTeachesTheBasics()
     {
-        yield return Finish("home", SentOut);
-        Assert.IsTrue(Story.Instance.Knows("sent out"));
-        Give((ref Items i) => i.Beetles = 4);
         yield return Finish("home");
+        Assert.IsTrue(Story.Instance.Knows("sent out"));
+        yield return null;
+        Assert.AreEqual("carpenter", Story.Instance.Shown.Id, "Bo comes first");
+        Assert.IsFalse(Quest("mountain").IsVisible, "Mt. Winter is for later");
+        Give((ref Items i) => i.Beetles = 4);
+        yield return Finish("stew");
         Assert.AreEqual(4, Pot.Instance.Beetles);
     }
 
     [UnityTest, Timeout(300000)]
     public IEnumerator TwinsBecomeFriends()
     {
-        // They wait for each other, so go back and forth.
-        for (var round = 0; round < 5 && !(Quest("carpenter").IsDone && Quest("gallery").IsDone); round++)
-        {
-            yield return Finish("carpenter");
-            yield return Finish("gallery");
-        }
-
+        Assert.IsFalse(Quest("gallery").IsVisible, "The Gallery opens when Bo is done");
+        yield return Finish("carpenter");
+        yield return Finish("gallery");
+        yield return Finish("twins");
         Assert.IsTrue(Quest("carpenter").IsDone, "The carpenter's quest should be finished");
         Assert.IsTrue(Quest("gallery").IsDone, "The Gallery's quest should be finished");
+        Assert.IsTrue(Quest("twins").IsDone, "The twins should have talked");
         Assert.IsTrue(UnityEngine.Object.FindFirstObjectByType<Bridge>().bridgeToggle.activeSelf, "The bridge should be built");
         Assert.AreEqual(2, GameWorld.GetPlayer<Items>().Beetles);
     }
@@ -104,7 +106,7 @@ public class StoryTests
     [UnityTest, Timeout(300000)]
     public IEnumerator GameIsSavedAndContinued()
     {
-        Assert.AreEqual(6, Quest("hill").Finished, "The quest should continue where it was");
+        Assert.AreEqual(8, Quest("hill").Finished, "The quest should continue where it was");
         Assert.IsTrue(Story.Instance.CanThrow, "Skills learned earlier should be kept");
         Give((ref Items i) => i.Logs = 5);
         yield return BecomeBall();
@@ -117,7 +119,7 @@ public class StoryTests
         SaveGame.Load();
         Assert.AreEqual(7u, SaveGame.Loaded.seed);
         Assert.AreEqual(5, SaveGame.Loaded.logs);
-        Assert.AreEqual(6, SaveGame.Loaded.StepsFinished("hill"));
+        Assert.AreEqual(8, SaveGame.Loaded.StepsFinished("hill"));
         Assert.Less(math.distance(place, SaveGame.Loaded.position), .5f);
 
         // The snow comes back in the shape it had.

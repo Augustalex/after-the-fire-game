@@ -8,6 +8,14 @@ public class StoryAssets : ScriptableObject
     public GameObject[] flowers;
     public Material snow;
     public TMPro.TMP_FontAsset font;
+
+    /// Drawn without fog, so that it can be seen from far away.
+    public Material smoke;
+
+    public Texture2D logo;
+
+    /// Beetle, pine cone and log.
+    public Texture2D[] icons;
     public AudioClip cheer;
     public AudioClip fireworks;
 

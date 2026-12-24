@@ -124,13 +124,16 @@ public class Spinning : MonoBehaviour
 /// Flickers like a fire.
 public class Flickering : MonoBehaviour
 {
-    private Vector3 _size;
+    /// The size to flicker around. Whoever lets the fire pop up has to set it, because it starts from nothing.
+    public Vector3 Size { get; set; }
+
     private Light _light;
     private float _intensity;
 
+    private void Awake() => Size = transform.localScale;
+
     private void Start()
     {
-        _size = transform.localScale;
         _light = GetComponentInChildren<Light>();
         if (_light) _intensity = _light.intensity;
     }
@@ -138,7 +141,7 @@ public class Flickering : MonoBehaviour
     private void Update()
     {
         var flicker = Mathf.PerlinNoise(Time.time * 7f, transform.position.x);
-        transform.localScale = Vector3.Scale(_size, new Vector3(1f, .85f + flicker * .35f, 1f));
+        transform.localScale = Vector3.Scale(Size, new Vector3(1f, .85f + flicker * .35f, 1f));
         if (_light) _light.intensity = _intensity * (.8f + flicker * .4f);
     }
 }

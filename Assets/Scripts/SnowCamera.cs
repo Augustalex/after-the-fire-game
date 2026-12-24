@@ -1,6 +1,9 @@
 using AfterTheFire;
+using Unity.Collections;
+using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
+using Unity.Rendering;
 using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -16,8 +19,30 @@ public class SnowCamera : MonoBehaviour
     private const float MaxPitch = 68f;
     private const float AutoTurnDelay = 1.4f;
 
+    private const string SpeedSetting = "CameraSpeed";
+    private const float GlideTime = .8f;
+
+    /// How fast the camera turns. The player can choose.
+    public static float Speed
+    {
+        get => PlayerPrefs.GetFloat(SpeedSetting, 1f);
+        set => PlayerPrefs.SetFloat(SpeedSetting, value);
+    }
+
     /// Moves the camera without following the player, for cutscenes.
     public Transform Override { get; set; }
+
+    /// Goes back to the player without a cut, from wherever the camera is.
+    public void GlideBack()
+    {
+        Override = null;
+        (_oldPosition, _oldRotation) = (transform.position, transform.rotation);
+        _glide = 1f;
+    }
+
+    private Vector3 _oldPosition;
+    private Quaternion _oldRotation;
+    private float _glide;
 
     public float Yaw { get; private set; }
 
@@ -47,6 +72,7 @@ public class SnowCamera : MonoBehaviour
         if (Override)
         {
             transform.SetPositionAndRotation(Override.position, Override.rotation);
+            SeeThroughTrees();
             return;
         }
 
@@ -78,9 +104,41 @@ public class SnowCamera : MonoBehaviour
         var rotation = Quaternion.Euler(_pitch, Yaw, 0f);
         var position = _focus - rotation * Vector3.forward * KeepClear(_focus, rotation);
         position.y = Mathf.Max(position.y, GroundBelow(position) + .8f);
-        transform.SetPositionAndRotation(position,
-            Quaternion.LookRotation(_focus + Vector3.up * .8f - position) * Trembling(delta));
+        var view = Quaternion.LookRotation(_focus + Vector3.up * .8f - position) * Trembling(delta);
+        if (_glide > 0f)
+        {
+            _glide = Mathf.Max(0f, _glide - delta / GlideTime);
+            var back = Mathf.SmoothStep(0f, 1f, _glide);
+            position = Vector3.Lerp(position, _oldPosition, back);
+            view = Quaternion.Slerp(view, _oldRotation, back);
+        }
+
+        transform.SetPositionAndRotation(position, view);
+        SeeThroughTrees();
     }
+
+    /// Hides the trees that the camera would be stuck inside.
+    private void SeeThroughTrees()
+    {
+        var entities = GameWorld.Entities;
+        using var query = new EntityQueryBuilder(Allocator.Temp).WithAll<AfterTheFire.WildTree, WorldRenderBounds>()
+            .WithPresent<MaterialMeshInfo>().Build(entities);
+        entities.CompleteAllTrackedJobs();
+        using var trees = query.ToEntityArray(Allocator.Temp);
+        using var bounds = query.ToComponentDataArray<WorldRenderBounds>(Allocator.Temp);
+        float3 eye = transform.position;
+        float3 ahead = eye + (float3) transform.forward * 2.5f;
+        for (var i = 0; i < trees.Length; i++)
+        {
+            var isSeen = !IsInside(bounds[i].Value, eye) && !IsInside(bounds[i].Value, ahead);
+            if (entities.IsComponentEnabled<MaterialMeshInfo>(trees[i]) != isSeen)
+                entities.SetComponentEnabled<MaterialMeshInfo>(trees[i], isSeen);
+        }
+    }
+
+    private static bool IsInside(AABB tree, float3 point) =>
+        math.abs(point.y - tree.Center.y) < tree.Extents.y &&
+        math.distance(point.xz, tree.Center.xz) < math.cmax(tree.Extents.xz) * .8f;
 
     private Quaternion Trembling(float delta)
     {
@@ -97,6 +155,7 @@ public class SnowCamera : MonoBehaviour
         if (Cursor.lockState == CursorLockMode.Locked && Mouse.current != null)
             look += Mouse.current.delta.ReadValue() * MouseDegrees;
         if (Gamepad.current != null) look += Gamepad.current.rightStick.ReadValue() * (StickDegrees * delta);
+        look *= Speed;
         if (look.sqrMagnitude < .0004f) return;
 
         _lastLook = Time.time;
