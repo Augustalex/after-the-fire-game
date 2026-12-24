@@ -2,20 +2,26 @@
 %TAG !u! tag:unity3d.com,2011:
 --- !u!21 &2100000
 Material:
-  serializedVersion: 6
+  serializedVersion: 8
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Example Snow Toon Material
   m_Shader: {fileID: -6465566751694194690, guid: d284a1cecd199b849a59847da7dbc41a, type: 3}
-  m_ShaderKeywords: GRADIENT_ON NORMAL_ON RIM_ON
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _RECEIVE_SHADOWS_ON
+  m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
   stringTagMap: {}
-  disabledShaderPasses: []
+  disabledShaderPasses:
+  - MOTIONVECTORS
+  m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
@@ -71,12 +77,17 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    m_Ints: []
     m_Floats:
+    - ANISO: 0
     - BOOLEAN_92B40F44: 0
     - Boolean_DE9402CD: 0
     - GRADIENT: 0
+    - NORMAL: 0
+    - RIM: 0
     - SMOOTHGRADIENT: 0
     - SMOOTHGRADIENT_ON: 0
+    - TOON_SPECULAR: 0
     - _AddLightFallOff: 1
     - _AlphaClip: 0
     - _Anisotropic: 0
@@ -109,6 +120,7 @@ Material:
     - _Metallic: 0
     - _Occlusion: 1
     - _OcclusionStrength: 1
+    - _QueueControl: -1
     - _QueueOffset: 0
     - _RECEIVE_SHADOWS: 0
     - _RampSmoothSampling: 0
@@ -117,6 +129,8 @@ Material:
     - _RimFallOff: 0.431
     - _RimPower: 0.528
     - _SSAO: 1
+    - _ScreenSpaceReflections: 1
+    - _ScreenSpaceReflectionsContributeTransparent: 1
     - _ShadowBiasAdditional: 0
     - _ShadowBiasDirectional: 0
     - _ShadowFallOff: 1
@@ -146,6 +160,7 @@ Material:
     - _Tiling: {r: 0.4, g: 0.4, b: 0.4, a: 0}
     - _ToonRimColor: {r: 1, g: 0.99475235, b: 0.9308176, a: 1}
   m_BuildTextureStacks: []
+  m_AllowLocking: 1
 --- !u!114 &1292651858282865764
 MonoBehaviour:
   m_ObjectHideFlags: 11
@@ -158,4 +173,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  version: 2
+  version: 12

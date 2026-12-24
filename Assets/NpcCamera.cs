@@ -1,18 +1,18 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using Cinemachine;
+
 using Core;
 using UnityEngine;
 
 public class NpcCamera : MonoSingleton<NpcCamera>
 {
-    private CinemachineVirtualCamera _camera;
+    private Unity.Cinemachine.CinemachineVirtualCamera _camera;
     private Transform _npcTransform;
 
     private void Start()
     {
-        _camera = GetComponent<CinemachineVirtualCamera>();
+        _camera = GetComponent<Unity.Cinemachine.CinemachineVirtualCamera>();
     }
 
     public void FocusOnNpc(Transform npc)

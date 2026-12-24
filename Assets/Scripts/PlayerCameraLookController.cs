@@ -1,12 +1,12 @@
 using System.Collections;
 using System.Collections.Generic;
-using Cinemachine;
+using Unity.Cinemachine;
 using UnityEngine;
 
 public class PlayerCameraLookController : MonoBehaviour
 {
     private Vector2 _look;
-    private CinemachineRecomposer _camera;
+    private Unity.Cinemachine.CinemachineRecomposer _camera;
 
     private Vector3 flatLookVelocity;
     private float yLookVelocity;
@@ -17,7 +17,7 @@ public class PlayerCameraLookController : MonoBehaviour
     
     void Start()
     {
-        _camera = GetComponent<CinemachineRecomposer>();
+        _camera = GetComponent<Unity.Cinemachine.CinemachineRecomposer>();
     }
 
     // Update is called once per frame
@@ -28,14 +28,14 @@ public class PlayerCameraLookController : MonoBehaviour
         var yLookSmoothTime = .5f;
         _yCurrentLookOffset = Mathf.SmoothDamp(_yCurrentLookOffset, targetLookY, ref yLookVelocity, yLookSmoothTime);
         
-        _camera.m_Tilt = _yCurrentLookOffset * 30f;
+        _camera.Tilt = _yCurrentLookOffset * 30f;
               
         // Pan controls
         var lookSmoothTime = 1f;
         var targetLookX = Mathf.Clamp(_look.x * LookNormalizationScale, -1f, 1f);;
         _xCurrentLookOffset = Mathf.SmoothDamp(_xCurrentLookOffset, targetLookX, ref xLookVelocity, yLookSmoothTime);
 
-        _camera.m_Pan = _xCurrentLookOffset * 40f;
+        _camera.Pan = _xCurrentLookOffset * 40f;
     }
     
     public void SetLook(Vector2 look)

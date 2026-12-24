@@ -31,7 +31,7 @@ public class RollerController : MonoBehaviour
                 if (!hit.gameObject.GetComponent<Rigidbody>())
                 {
                     var rb = hit.gameObject.AddComponent<Rigidbody>();
-                    rb.drag = .1f;
+                    rb.linearDamping = .1f;
                     rb.interpolation = RigidbodyInterpolation.Extrapolate;
                     rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
@@ -44,7 +44,7 @@ public class RollerController : MonoBehaviour
 
         if (Input.GetKey(KeyCode.S))
         {
-            _rigidbody.AddForce(-_rigidbody.velocity * .1f, ForceMode.Impulse);
+            _rigidbody.AddForce(-_rigidbody.linearVelocity * .1f, ForceMode.Impulse);
             return;
         }
 

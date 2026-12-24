@@ -18,7 +18,7 @@ namespace UnityEditor.Rendering.URP.ShaderGUI
         }
 
         // material changed check
-        public override void MaterialChanged(Material material)
+        public override void ValidateMaterial(Material material)
         {
             if (material == null)
                 throw new ArgumentNullException("material");
@@ -44,7 +44,7 @@ namespace UnityEditor.Rendering.URP.ShaderGUI
             if (EditorGUI.EndChangeCheck())
             {
                 foreach (var obj in blendModeProp.targets)
-                    MaterialChanged((Material)obj);
+                    ValidateMaterial((Material)obj);
             }
 
         //  The missing piece here
@@ -54,7 +54,7 @@ namespace UnityEditor.Rendering.URP.ShaderGUI
 
         //  The missing piece here... otherwise changes made above would not be applied?!
             if (EditorGUI.EndChangeCheck()) {
-                MaterialChanged(material);
+                ValidateMaterial(material);
             }
 
         //  Lux URP Essentials add ons
@@ -216,7 +216,7 @@ namespace UnityEditor.Rendering.URP.ShaderGUI
                     material.SetTexture("_MetallicSpecGlossMap", texture);
             }
 
-            MaterialChanged(material);
+            ValidateMaterial(material);
         }
     }
 }

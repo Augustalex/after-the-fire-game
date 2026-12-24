@@ -6258,7 +6258,7 @@
     },
     "m_Name": "EnableSpecular",
     "m_DefaultReferenceName": "BOOLEAN_92B40F44_ON",
-    "m_OverrideReferenceName": "SPECULAR_ON",
+    "m_OverrideReferenceName": "TOON_SPECULAR_ON",
     "m_GeneratePropertyBlock": false,
     "m_KeywordType": 0,
     "m_KeywordDefinition": 0,

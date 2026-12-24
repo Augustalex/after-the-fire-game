@@ -9,7 +9,7 @@ Material:
   m_PrefabAsset: {fileID: 0}
   m_Name: M Toon 1Step Rim Transparent
   m_Shader: {fileID: 4800000, guid: da8cbf846d45f7545928653e272925c0, type: 3}
-  m_ShaderKeywords: RIM_ON SPECULAR_ON _ALPHAMODULATE_ON _ALPHAPREMULTIPLY_ON _RAMP_OFF
+  m_ShaderKeywords: RIM_ON TOON_SPECULAR_ON _ALPHAMODULATE_ON _ALPHAPREMULTIPLY_ON _RAMP_OFF
     _TEXMODE_OFF _TOONRIM
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0

@@ -1,51 +1,34 @@
-﻿using System;
+using AfterTheFire;
+using System;
 using UnityEngine;
 using UnityEngine.Serialization;
 
-public class NpcIdle : MonoBehaviour
+public class NpcIdle : MonoBehaviour, IPlayerZone
 {
     [SerializeField] private string quest1Instructions =
         "We need # beetles to finish our stew! Maybe check with our neighbours?";
 
     [SerializeField] private string quest1Success = "Look! Everyone came to our party to thank you for helping them!";
 
-    private void OnTriggerEnter(Collider other)
+    public void OnPlayerEnter(PlayerMode mode)
     {
-        if (other.CompareTag("Player"))
-        {
-            TutorialManager.Instance.ApproachedNpc();
-        }
-
-        if (other.CompareTag("PlayerHog"))
-        {
-            NpcCamera.Instance.FocusOnNpc(transform);
-            var text = quest1Instructions.Replace("#",
-                (GameManager.Instance.quest1BeetlesToCollect - GameManager.Instance.Quest1Progress).ToString());
-            UIManager.Instance.SetSubtitle(GameManager.Instance.Quest1AllBeetlesCollected ? quest1Success : text);
-        }
+        if (mode == PlayerMode.Ball) TutorialManager.Instance.ApproachedNpc();
+        else NpcCamera.Instance.FocusOnNpc(transform);
     }
 
-    private void OnTriggerStay(Collider other)
+    public void OnPlayerStay(PlayerMode mode)
     {
-        if (other.CompareTag("Player") || other.CompareTag("PlayerHog"))
-        {
-            other.GetComponentInParent<PlayerModeController>().CloseToNpc();
-        }
-
-        if (other.CompareTag("PlayerHog"))
-        {
-            var text = quest1Instructions.Replace("#",
-                (GameManager.Instance.quest1BeetlesToCollect - GameManager.Instance.Quest1Progress).ToString());
-            UIManager.Instance.SetSubtitle(GameManager.Instance.Quest1AllBeetlesCollected ? quest1Success : text);
-        }
+        if (mode != PlayerMode.Walking) return;
+        var game = GameManager.Instance;
+        var left = game.quest1BeetlesToCollect - game.Quest1Progress;
+        UIManager.Instance.SetSubtitle(game.Quest1AllBeetlesCollected
+            ? quest1Success
+            : quest1Instructions.Replace("#", left.ToString()));
     }
 
-    private void OnTriggerExit(Collider other)
+    public void OnPlayerExit(PlayerMode mode)
     {
-        if (other.CompareTag("Player") || other.CompareTag("PlayerHog"))
-        {
-            NpcCamera.Instance.Reset();
-            UIManager.Instance.ClearSubtitle();
-        }
+        NpcCamera.Instance.Reset();
+        UIManager.Instance.ClearSubtitle();
     }
 }

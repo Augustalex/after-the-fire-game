@@ -1,10 +1,11 @@
+using AfterTheFire;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-public class IslandBeacon : MonoBehaviour
+public class IslandBeacon : MonoBehaviour, IPlayerZone
 {
     public enum IslandTag
     {
@@ -16,29 +17,15 @@ public class IslandBeacon : MonoBehaviour
     }
 
     public IslandTag islandTag;
-    private static List<IslandBeacon> _beacons = new List<IslandBeacon>();
     private IslandInfo _islandInfo;
 
-    private void Awake()
-    {
-        _beacons.Add(this);
-        _islandInfo = GetComponentInParent<IslandInfo>();
-    }
+    private void Awake() => _islandInfo = GetComponentInParent<IslandInfo>();
 
-    public static GameObject GetWithTag(IslandTag islandTag)
-    {
-        return _beacons.FirstOrDefault(b => b != null && b.islandTag == islandTag)?.gameObject;
-    }
+    public static IslandBeacon Find(IslandTag tag) =>
+        FindObjectsByType<IslandBeacon>().FirstOrDefault(beacon => beacon.islandTag == tag);
 
-    private void OnTriggerEnter(Collider other)
+    public void OnPlayerEnter(PlayerMode mode)
     {
-        // if (islandTag != IslandTag.Home)
-        // {
-        if (other.CompareTag("Player"))
-        {
-            IslandWelcomeScreenController.Instance.Show(_islandInfo);
-        }
-
-        // }
+        if (mode == PlayerMode.Ball) IslandWelcomeScreenController.Instance.Show(_islandInfo);
     }
 }

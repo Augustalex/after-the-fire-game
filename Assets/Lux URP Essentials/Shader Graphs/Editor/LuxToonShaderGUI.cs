@@ -53,10 +53,10 @@ public class LuxToonShaderGUI : ShaderGUI
         if (targetMat.HasProperty("_EnableSpecular")) {
 	        float specular = targetMat.GetFloat("_EnableSpecular");
 	        if(specular == 1.0f) {
-	        	targetMat.EnableKeyword("SPECULAR_ON");
+	        	targetMat.EnableKeyword("TOON_SPECULAR_ON");
 	        }
 	        else {
-	        	targetMat.DisableKeyword("SPECULAR_ON");
+	        	targetMat.DisableKeyword("TOON_SPECULAR_ON");
 	        }
 	    }
 

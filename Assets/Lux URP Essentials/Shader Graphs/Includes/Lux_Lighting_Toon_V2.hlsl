@@ -166,7 +166,7 @@ void Lighting_half(
         tnormal = TransformTangentToWorld(normalTS, half3x3(tangentWS.xyz, bitangentWS.xyz, normalWS.xyz));
     #endif
 //  Not normalized normals cause uggly specular highlights on mobile. So we always normalize.
-    #if defined(SPECULAR_ON)
+    #if defined(TOON_SPECULAR_ON)
         normalWS = normalize(tnormal);
     #else
         normalWS = NormalizeNormalPerPixel(tnormal);
@@ -240,7 +240,7 @@ void Lighting_half(
     half luminance;
 
 //  Adjust tangent and reconstruct bitangent in case anisotropic specular is active as otherwise normal mapping has no effect
-    #if defined(ANISO_ON) && defined(SPECULAR_ON)
+    #if defined(ANISO_ON) && defined(TOON_SPECULAR_ON)
         #if defined(NORMAL_ON)   
             tangentWS = Orthonormalize(tangentWS, normalWS);
         #endif
@@ -296,7 +296,7 @@ void Lighting_half(
     half3 spec;
     half specularUpper;
     
-    #if defined(SPECULAR_ON)
+    #if defined(TOON_SPECULAR_ON)
         specularSmoothness = exp2(10 * smoothness + 1);
         specularUpper = saturate(specularStep + specularFalloff * (1.0h + smoothness));
         #if defined(ANISO_ON)
@@ -357,7 +357,7 @@ void Lighting_half(
             luminance = Luminance(light.color);
             lightIntensity += luminance * atten;
             //if (enableSpecular) {
-            #if defined(SPECULAR_ON)
+            #if defined(TOON_SPECULAR_ON)
                 #if defined(ANISO_ON)
                     spec = LightingSpecularAniso_Toon (light, NdotL, normalWS, viewDirectionWS, tangentWS, bitangentWS, anisotropy, specular, specularSmoothness, smoothness, specularStep, specularUpper, energyConservation);
                 #else
@@ -377,7 +377,7 @@ void Lighting_half(
     //  direct diffuse lighting
         + ( litAlbedo
     //  spec and rim lighting    
-        #if defined(SPECULAR_ON)
+        #if defined(TOON_SPECULAR_ON)
         	+ specularLighting * lightIntensity
         #endif
         #if defined(RIM_ON)

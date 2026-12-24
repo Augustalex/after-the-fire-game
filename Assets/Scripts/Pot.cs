@@ -1,8 +1,9 @@
+using AfterTheFire;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class Pot : MonoBehaviour
+public class Pot : MonoBehaviour, IPlayerZone
 {
     private Animator _animator;
     private int _size = 0;
@@ -21,19 +22,13 @@ public class Pot : MonoBehaviour
         _stewParticles.rateOverTime = 0;
     }
 
-    private void OnTriggerStay(Collider other)
+    public void OnPlayerStay(PlayerMode mode)
     {
         if (_potGrowing) return;
-        
-        if (other.CompareTag("PlayerHog") || other.CompareTag("Player"))
-        {
-            var playerInventory = other.GetComponentInParent<PlayerInventory>();
-            var worms = playerInventory.GetWorms();
-            if (worms > 0)
-            {
-                StartCoroutine(AnimatePotGrowing(worms, playerInventory));
-            }
-        }
+
+        var playerInventory = GameManager.Instance.playerInventory;
+        var worms = playerInventory.GetWorms();
+        if (worms > 0) StartCoroutine(AnimatePotGrowing(worms, playerInventory));
     }
 
     private IEnumerator AnimatePotGrowing(int worms, PlayerInventory playerInventory)

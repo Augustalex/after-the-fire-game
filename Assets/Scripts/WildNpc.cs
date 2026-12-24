@@ -1,90 +1,39 @@
-﻿using System;
+using AfterTheFire;
 using UnityEngine;
 using Random = UnityEngine.Random;
 
-public class WildNpc : MonoBehaviour
+/// A lost hedgehog out in the snow. Its body and position belong to an entity; this is the visible part.
+public class WildNpc : MonoBehaviour, IPlayerZone
 {
-    private string text = "Got lost? I think I've seen some signs around here, they usually point towards home.";
-    private string text2 = "Did you know trees drop pine cones if you hit them with enough snow?";
-    private bool _firstTime = true;
-
-    private bool _falling = true;
-    private double _fallingCooldown = 10f;
-    private string _showingText = "";
-
-    private void Start()
+    private static readonly string[] Texts =
     {
-        var rotationY = Random.insideUnitCircle.y;
+        "Got lost? I think I've seen some signs around here, they usually point towards home.",
+        "Did you know trees drop pine cones if you hit them with enough snow?"
+    };
 
-        var currentRotation = transform.rotation.eulerAngles;
-        transform.rotation = Quaternion.Euler(
-            currentRotation.x,
-            rotationY,
-            currentRotation.z
-        );
+    private string _text;
+    private Transform _player;
+
+    private void Awake()
+    {
+        foreach (var body in GetComponents<Rigidbody>()) Destroy(body);
+        foreach (var source in GetComponentsInChildren<Collider>()) source.enabled = false;
+        _player = FindFirstObjectByType<PlayerModeController>().hogRoot.transform;
     }
 
-    void Update()
+    public void OnPlayerStay(PlayerMode mode)
     {
-        DestroyRigidbodyWhenFirmlyGrounded();
+        if (mode != PlayerMode.Walking) return;
+        _text ??= Texts[Random.Range(0, Texts.Length)];
+
+        var direction = Vector3.ProjectOnPlane(_player.position - transform.position, Vector3.up);
+        if (direction != Vector3.zero) transform.rotation = Quaternion.LookRotation(direction);
+        UIManager.Instance.SetSubtitle(_text);
     }
 
-    private void DestroyRigidbodyWhenFirmlyGrounded()
+    public void OnPlayerExit(PlayerMode mode)
     {
-        if (_falling)
-        {
-            if (_fallingCooldown > 0f)
-            {
-                _fallingCooldown -= Time.deltaTime;
-            }
-            else
-            {
-                _falling = false;
-                Destroy(GetComponent<Rigidbody>());
-            }
-        }
-    }
-
-    private void OnTriggerStay(Collider other)
-    {
-        if (other.CompareTag("Player") || other.CompareTag("PlayerHog"))
-        {
-            other.GetComponentInParent<PlayerModeController>().CloseToNpc();
-        }
-
-        if (other.CompareTag("PlayerHog"))
-        {
-            if (_showingText == "")
-            {
-                _showingText = Random.value < .5f ? text2 : text;
-            }
-
-            RotateTowards(other.gameObject);
-
-            UIManager.Instance.SetSubtitle(_showingText);
-        }
-    }
-
-    private void RotateTowards(GameObject other)
-    {
-        var originalRotation = transform.rotation.eulerAngles;
-
-        transform.LookAt(other.transform.position, Vector3.up);
-        var newRotation = transform.rotation.eulerAngles;
-
-        transform.rotation = Quaternion.Euler(
-            originalRotation.x,
-            newRotation.y,
-            originalRotation.z
-        );
-    }
-
-    private void OnTriggerExit(Collider other)
-    {
-        if (other.CompareTag("Player") || other.CompareTag("PlayerHog"))
-        {
-            _showingText = "";
-            UIManager.Instance.ClearSubtitle();
-        }
+        _text = null;
+        UIManager.Instance.ClearSubtitle();
     }
 }

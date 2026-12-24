@@ -1,9 +1,10 @@
+using AfterTheFire;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class TelescopeInteractionController : MonoBehaviour
+public class TelescopeInteractionController : MonoBehaviour, IPlayerZone
 {
     private SkyQuad _sky;
     private bool _telescopeOn;
@@ -51,31 +52,14 @@ public class TelescopeInteractionController : MonoBehaviour
         _sky.FadeOut();
     }
 
-    // private void OnTriggerStay(Collider other)
-    // {
-    //     if (other.CompareTag("Player") || other.CompareTag("PlayerHog"))
-    //     {
-    //         other.GetComponentInParent<PlayerModeController>().NearTelescope();
-    //     }
-    // }
-
-    private void OnTriggerEnter(Collider other)
+    public void OnPlayerEnter(PlayerMode mode)
     {
-        if (other.CompareTag("PlayerHog"))
-        {
-            TurnOn();
-        }
-        else if (other.CompareTag("Player"))
-        {
-            TurnOff();
-        }
+        if (mode == PlayerMode.Walking) TurnOn();
+        else TurnOff();
     }
 
-    private void OnTriggerExit(Collider other)
+    public void OnPlayerExit(PlayerMode mode)
     {
-        if (other.CompareTag("PlayerHog"))
-        {
-            TurnOff();
-        }
+        if (mode == PlayerMode.Walking) TurnOff();
     }
 }

@@ -1,0 +1,15 @@
+{
+    "name": "AfterTheFire.Ecs",
+    "rootNamespace": "AfterTheFire",
+    "references": [
+        "Unity.Burst",
+        "Unity.Collections",
+        "Unity.Entities",
+        "Unity.Entities.Graphics",
+        "Unity.Mathematics",
+        "Unity.Physics",
+        "Unity.Transforms"
+    ],
+    "allowUnsafeCode": true,
+    "autoReferenced": true
+}

@@ -1,0 +1,239 @@
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Physics;
+using Unity.Physics.Systems;
+using Unity.Transforms;
+
+namespace AfterTheFire
+{
+    /// The ball's collider, kept while the hedgehog is on foot and the player has no physics body.
+    public struct BallCollider : IComponentData
+    {
+        public BlobAssetReference<Collider> Value;
+    }
+
+    /// Time left of the opening shot, during which the player can't move.
+    public struct Intro : IComponentData
+    {
+        public const float WalkingAt = .1f;
+        public float Length;
+        public float TimeLeft;
+    }
+
+    /// Switches between rolling and walking. Port of PlayerModeController and the input rules next to it.
+    [UpdateInGroup(typeof(FixedStepSimulationSystemGroup))]
+    [UpdateBefore(typeof(GroundCheckSystem))]
+    public partial struct PlayerModeSystem : ISystem
+    {
+        private const float MinTimeOnFoot = .25f;
+        private const float SnowNeededForBurst = .25f;
+
+        [BurstCompile]
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<BallSettings>();
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            var settings = SystemAPI.GetSingleton<BallSettings>();
+            var now = SystemAPI.Time.ElapsedTime;
+            var deltaTime = SystemAPI.Time.DeltaTime;
+
+            foreach (var (player, intro, input, ground, events, entity) in SystemAPI
+                         .Query<RefRW<Player>, RefRW<Intro>, RefRW<PlayerInput>, RefRO<Ground>, DynamicBuffer<GameEvent>>()
+                         .WithEntityAccess())
+            {
+                var isBall = player.ValueRO.Mode == PlayerMode.Ball;
+                var wantsSwitch = input.ValueRO.SwitchModePressed;
+                var wantsSprint = input.ValueRO.SprintPressed;
+                input.ValueRW.SwitchModePressed = false;
+                input.ValueRW.SprintPressed = false;
+
+                if (player.ValueRO.InIntro)
+                {
+                    intro.ValueRW.TimeLeft -= deltaTime;
+                    if (isBall && intro.ValueRO.TimeLeft <= intro.ValueRO.Length * Intro.WalkingAt)
+                        StartWalking(ref state, entity, events, now);
+                    if (intro.ValueRO.TimeLeft > 0f) continue;
+
+                    player.ValueRW.InIntro = false;
+                    events.Add(new GameEvent {Type = GameEventType.IntroEnded});
+                }
+                else if (isBall)
+                {
+                    if (wantsSwitch && !input.ValueRO.Sprint && ground.ValueRO.IsGrounded(now, settings))
+                        StartWalking(ref state, entity, events, now);
+                }
+                else if (wantsSprint || math.length(input.ValueRO.Move) > .1f &&
+                         now - player.ValueRO.LastStartedWalking > MinTimeOnFoot)
+                {
+                    BecomeBall(ref state, entity, events, now);
+                }
+            }
+        }
+
+        private void StartWalking(ref SystemState state, Entity entity, DynamicBuffer<GameEvent> events, double now)
+        {
+            var player = SystemAPI.GetComponentRW<Player>(entity);
+            var ball = SystemAPI.GetComponentRW<Ball>(entity);
+            var transform = SystemAPI.GetComponentRW<LocalTransform>(entity);
+            var position = transform.ValueRO.Position;
+
+            if (ball.ValueRO.Growth > SnowNeededForBurst)
+                events.Add(new GameEvent {Type = GameEventType.SnowBurst, Position = position});
+
+            BallActions.ReleaseAllSnow(ref ball.ValueRW, ref transform.ValueRW);
+            ball.ValueRW.Visible = false;
+
+            var forward = math.mul(transform.ValueRO.Rotation, math.forward()) * new float3(1f, 0f, 1f);
+            var hog = SystemAPI.GetComponentRW<Hog>(entity);
+            hog.ValueRW.Position = position - new float3(0f, GroundCheckSystem.BallRadius * transform.ValueRO.Scale, 0f);
+            hog.ValueRW.Rotation = quaternion.LookRotationSafe(forward, math.up());
+            hog.ValueRW.VerticalSpeed = 0f;
+
+            // Without a collider or gravity the body stays where the hedgehog puts it.
+            SystemAPI.SetComponent(entity, new PhysicsCollider());
+            SystemAPI.SetComponent(entity, new PhysicsVelocity());
+            SystemAPI.SetComponent(entity, new PhysicsGravityFactor {Value = 0f});
+
+            player.ValueRW.Mode = PlayerMode.Walking;
+            player.ValueRW.LastStartedWalking = now;
+            events.Add(new GameEvent {Type = GameEventType.StartedWalking, Position = position});
+        }
+
+        private void BecomeBall(ref SystemState state, Entity entity, DynamicBuffer<GameEvent> events, double now)
+        {
+            var player = SystemAPI.GetComponentRW<Player>(entity);
+            var transform = SystemAPI.GetComponentRW<LocalTransform>(entity);
+            var hog = SystemAPI.GetComponent<Hog>(entity);
+
+            transform.ValueRW.Rotation = hog.Rotation;
+            transform.ValueRW.Position = hog.Position +
+                                         new float3(0f, GroundCheckSystem.BallRadius * transform.ValueRO.Scale + .02f, 0f);
+            SystemAPI.SetComponent(entity,
+                new PhysicsCollider {Value = SystemAPI.GetComponent<BallCollider>(entity).Value});
+            SystemAPI.SetComponent(entity, new PhysicsGravityFactor {Value = 1f});
+
+            player.ValueRW.Mode = PlayerMode.Ball;
+            player.ValueRW.LastTurnedToBall = now;
+            events.Add(new GameEvent {Type = GameEventType.BecameBall, Position = transform.ValueRO.Position});
+        }
+    }
+
+    /// The hedgehog on foot only stands or falls: moving turns it into a ball.
+    [UpdateInGroup(typeof(FixedStepSimulationSystemGroup))]
+    [UpdateAfter(typeof(PlayerModeSystem))]
+    [UpdateBefore(typeof(PhysicsSystemGroup))]
+    public partial struct HogSystem : ISystem
+    {
+        private const float Gravity = -15f;
+        private const float IslandGravity = -30f;
+        private const float StepHeight = .25f;
+        private const uint Solid = Layers.Ground | Layers.Default | Layers.Tree;
+
+        [BurstCompile]
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<PhysicsWorldSingleton>();
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
+            var deltaTime = SystemAPI.Time.DeltaTime;
+
+            foreach (var (hogRef, player, transform) in SystemAPI
+                         .Query<RefRW<Hog>, RefRO<Player>, RefRW<LocalTransform>>())
+            {
+                ref var hog = ref hogRef.ValueRW;
+                if (player.ValueRO.Mode == PlayerMode.Ball)
+                {
+                    hog.Position = transform.ValueRO.Position;
+                    hog.Rotation = transform.ValueRO.Rotation;
+                    continue;
+                }
+
+                var nearIsland = physics.CheckSphere(hog.Position, 2f, Layers.Query(Layers.Island));
+                hog.VerticalSpeed = math.max(-53f, hog.VerticalSpeed + (nearIsland ? IslandGravity : Gravity) * deltaTime);
+
+                var fall = -hog.VerticalSpeed * deltaTime;
+                var start = hog.Position + new float3(0f, hog.Radius + StepHeight, 0f);
+                hog.Grounded = physics.SphereCast(start, hog.Radius, math.down(), StepHeight + fall, out var hit,
+                    Layers.Query(Solid));
+                if (hog.Grounded)
+                {
+                    hog.Position.y += StepHeight - hit.Fraction * (StepHeight + fall);
+                    hog.VerticalSpeed = -2f;
+                }
+                else
+                {
+                    hog.Position.y -= fall;
+                }
+
+                transform.ValueRW.Position = hog.Position;
+                transform.ValueRW.Rotation = hog.Rotation;
+            }
+        }
+    }
+
+    /// Points a static collider at the island it's part of.
+    public struct IslandPart : IComponentData
+    {
+        public Entity Island;
+    }
+
+    /// Plants a pine cone on an island whose fires are out.
+    [UpdateInGroup(typeof(FixedStepSimulationSystemGroup))]
+    [UpdateAfter(typeof(HogSystem))]
+    [UpdateBefore(typeof(PhysicsSystemGroup))]
+    public partial struct PlantingSystem : ISystem
+    {
+        private const float Reach = 2f;
+
+        [BurstCompile]
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<PhysicsWorldSingleton>();
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
+            foreach (var (input, inventory, player, hog, transform, events) in SystemAPI
+                         .Query<RefRW<PlayerInput>, RefRW<Inventory>, RefRO<Player>, RefRO<Hog>, RefRO<LocalTransform>,
+                             DynamicBuffer<GameEvent>>())
+            {
+                if (!input.ValueRO.UsePressed) continue;
+                input.ValueRW.UsePressed = false;
+                if (inventory.ValueRO.PineCones <= 0) continue;
+
+                var feet = player.ValueRO.Mode == PlayerMode.Ball
+                    ? transform.ValueRO.Position - new float3(0f, transform.ValueRO.Scale * .5f, 0f)
+                    : hog.ValueRO.Position;
+                var inAir = !physics.CastRay(new RaycastInput
+                {
+                    Start = hog.ValueRO.Position + new float3(0f, .1f, 0f), End = hog.ValueRO.Position - new float3(0f, 2f, 0f),
+                    Filter = Layers.Query(~Layers.Player)
+                });
+                if (inAir) continue;
+
+                var islandEntity = FindIsland(ref state, physics, feet);
+                if (islandEntity == Entity.Null) continue;
+
+                var island = SystemAPI.GetComponentRW<Island>(islandEntity);
+                if (island.ValueRO.State == IslandState.OnFire) continue;
+
+                inventory.ValueRW.PineCones--;
+                island.ValueRW.TreesPlanted++;
+                events.Add(new GameEvent {Type = GameEventType.TreePlanted, Source = islandEntity, Position = feet});
+            }
+        }
+
+        private Entity FindIsland(ref SystemState state, in PhysicsWorldSingleton physics, float3 position)
+        {
+            var hits = new NativeList<DistanceHit>(Allocator.Temp);
+            physics.OverlapSphere(position, Reach, ref hits, Layers.Query(Layers.Island));
+            foreach (var hit in hits)
+                if (SystemAPI.HasComponent<IslandPart>(hit.Entity))
+                    return SystemAPI.GetComponent<IslandPart>(hit.Entity).Island;
+            return Entity.Null;
+        }
+    }
+}

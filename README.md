@@ -18,4 +18,14 @@ OH NO, you have accidentally put the forest on fire in the preparation for your 
 
 ## Building and developing
 
-Make sure you have Unity 2020.3.26f1 installed, clone this project, and open it with Unity.
+Make sure you have Unity 7000.0.0b2 installed (a beta), clone this project, and open it with Unity. The main scene is `Assets/Scenes/_Main.unity`.
+
+The simulation runs in Unity Entities and Unity Physics:
+
+- `Assets/Ecs` holds the simulation: snow, world streaming, the ball, the hedgehog, trees, fires and islands.
+- `ProceduralLandscapeGenerator` starts it. It turns the prefabs and the scene's colliders into entities when the scene loads, so there are no subscenes to bake.
+- `Assets/Scripts` holds what stays as GameObjects: animation, cameras, UI, sound, dialogue and quests. `WorldPresenter` tells them what happened in the simulation.
+
+Run the tests in Window > General > Test Runner, under EditMode. `GameplayTests` plays the main scene from the first pine cone to the finished stew.
+
+To measure performance, start a build with the environment variable `ATF_BENCHMARK` set to an output folder. It plays a scripted run and writes frame times and screenshots there. `ATF_BENCHMARK_SECONDS` sets the length.

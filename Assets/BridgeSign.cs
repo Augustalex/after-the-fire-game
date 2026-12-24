@@ -1,3 +1,4 @@
+using AfterTheFire;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -5,7 +6,7 @@ using quests;
 using TMPro;
 using UnityEngine;
 
-public class BridgeSign : MonoBehaviour
+public class BridgeSign : MonoBehaviour, IPlayerZone
 {
     public BridgeQuestComponent npcBridgeQuest;
     
@@ -23,17 +24,13 @@ public class BridgeSign : MonoBehaviour
         count.text = $"x{npcBridgeQuest.WoodNeeded()}";
     }
 
-    private void OnTriggerEnter(Collider other)
+    public void OnPlayerEnter(PlayerMode mode)
     {
-        if (other.CompareTag("PlayerHog") || other.CompareTag("Player"))
-        {
-            if (npcBridgeQuest.Completed())
-            {
-                SfxManager.Instance.PlaySfx("seedPickup", 0.6f);
-                _bridge.Toggle();
-                SfxManager.Instance.PlaySfx("splash", 0.6f);
-                Destroy(gameObject);
-            }
-        }
+        if (!npcBridgeQuest.Completed()) return;
+
+        SfxManager.Instance.PlaySfx("seedPickup", 0.6f);
+        _bridge.Toggle();
+        SfxManager.Instance.PlaySfx("splash", 0.6f);
+        Destroy(gameObject);
     }
 }

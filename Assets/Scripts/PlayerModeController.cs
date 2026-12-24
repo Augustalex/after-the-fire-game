@@ -1,336 +1,59 @@
-using System.Collections;
-using System.Linq;
+using AfterTheFire;
+using Unity.Physics;
+using Unity.Transforms;
 using UnityEngine;
-using UnityEngine.InputSystem;
-using TouchPhase = UnityEngine.TouchPhase;
 
+/// The player's visible hedgehog and ball. PlayerModeSystem decides when to switch between them.
 public class PlayerModeController : MonoBehaviour
 {
-    public static float IntroLength = 4f;
-    
+    public const float IntroLength = 4f;
+
+    private static readonly int IsWalking = Animator.StringToHash("IsWalking");
+    private static readonly int IsBall = Animator.StringToHash("IsBall");
+
     public GameObject ballRoot;
     public GameObject hogRoot;
-    private bool _isBall;
-    private CharacterController _hogCharacterController;
-    private ThirdPersonController _hogThirdPersonController;
-    private PlayerInput _hogInput;
-    private BoxCollider _hogCollider;
-    private PlayerInput _ballInput;
-    private PlayerController _ballController;
-    private Rigidbody _ballRigidbody;
-    private SphereCollider _ballCollider;
-    private PlayerGrower _ballGrower;
-
-    private int _npcsNearbyCount;
-    private float _lastCloseToNpc;
-    private float _lastTurnedToBall;
-    private double _lastSwitchedToWalking;
-    private bool _intro;
-    private PlayerInputMediator _playerInputMediator;
-
     public bool intro = true;
-    private GameObject _fakeBallFollower;
 
-    // Enable when building for iOS
-    private const bool EnableTouchControls = false;
-    
-    private Vector2 _move;
-    private bool _jumping = false;
-    private bool _switchedMode = false;
-    private bool _sprinting = false;
-    private Vector2 _startTouch;
-    private PlayerBallMover _ballMover;
-    
+    private Animator _animator;
+    private PlayerFakeBall _ballView;
+
     private void Awake()
     {
-        _hogCharacterController = hogRoot.GetComponent<CharacterController>();
-        _hogThirdPersonController = hogRoot.GetComponent<ThirdPersonController>();
-        _hogCollider = hogRoot.GetComponent<BoxCollider>();
-
-        _ballController = ballRoot.GetComponent<PlayerController>();
-        _ballMover = ballRoot.GetComponent<PlayerBallMover>();
-        _ballRigidbody = ballRoot.GetComponent<Rigidbody>();
-        _ballCollider = ballRoot.GetComponent<SphereCollider>();
-        _ballGrower = ballRoot.GetComponent<PlayerGrower>();
-
-        _playerInputMediator = GetComponent<PlayerInputMediator>();
-
-        SetToBallMode();
-
-        if (intro) StartCoroutine(DoIntroScene());
-
-        _fakeBallFollower = FindObjectOfType<PlayerFakeBall>().gameObject;
+        _animator = hogRoot.GetComponent<Animator>();
+        _ballView = GetComponentInChildren<PlayerFakeBall>();
+        ShowBall();
     }
 
-    private IEnumerator DoIntroScene()
+    public Vector3 Velocity => GameWorld.IsAlive ? GameWorld.GetPlayer<PhysicsVelocity>().Linear : Vector3.zero;
+
+    /// Moves the models to where the simulation has the player, smoothed between physics steps.
+    public void SyncWithEntity()
     {
-        _intro = true;
-        _hogThirdPersonController.Stun();
-        _ballMover.Stun();
+        var pose = GameWorld.GetPlayer<LocalToWorld>();
+        var scale = GameWorld.GetPlayer<LocalTransform>().Scale;
+        var ball = GameWorld.GetPlayer<Ball>();
 
-        yield return new WaitForSeconds(IntroLength * .9f);
+        ballRoot.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
+        ballRoot.transform.localScale = Vector3.one * scale;
+        hogRoot.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
+        _ballView.Show(pose.Position, pose.Rotation, scale, ball.Visible);
 
-        SetToWalkingMode();
-
-        yield return new WaitForSeconds(IntroLength * .1f);
-        CameraModeController.Instance.SetToPlayerCamera();
-        
-        _intro = false;
-        _hogThirdPersonController.ClearStun();
-        _ballMover.ClearStun();
+        // On foot the hedgehog only moves while it falls. Then it kicks its legs.
+        var walking = GameWorld.GetPlayer<Player>().Mode == PlayerMode.Walking;
+        _animator.SetBool(IsWalking, walking && !GameWorld.GetPlayer<Hog>().Grounded);
     }
 
-    void Update()
+    public void ShowBall()
     {
-        if (EnableTouchControls)
-        {
-            HandleTouchControls();
-        }
-    }
-
-    void FixedUpdate()
-    {
-        Transform ballRootTransform = ballRoot.transform;
-
-        if (_isBall)
-        {
-            if (_fakeBallFollower)
-            {
-                hogRoot.transform.position = _fakeBallFollower.transform.position;
-                hogRoot.transform.rotation = _fakeBallFollower.transform.rotation;
-            }
-            else
-            {
-                hogRoot.transform.position = ballRootTransform.position;
-                hogRoot.transform.rotation = ballRootTransform.rotation;
-            }
-        }
-        else
-        {
-            ballRootTransform.position = hogRoot.transform.position;
-            ballRootTransform.rotation = hogRoot.transform.rotation;
-        }
-
-        // TODO: Remove when decided to not use automatic "switch to walk when stopped"
-        // if (CanSwitchToWalkingMode())
-        // {
-        //        SetToWalkingMode();
-        // }
-
-        if (_intro)
-        {
-            _ballRigidbody.velocity = Vector3.zero;
-        }
-    }
-
-    public bool CanSwitchToWalkingMode()
-    {
-        var beenBallForMoreThan1Second = Time.time - _lastTurnedToBall > 1f;
-        if (beenBallForMoreThan1Second && ballRoot.activeSelf && _ballGrower.GrowthProgress() < .25f)
-        {
-            if (_ballRigidbody.velocity.magnitude < 2f)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    public bool CanTurnToBallRightNow()
-    {
-        return Time.time - _lastSwitchedToWalking > .25f;
-    }
-
-    public void SetToBallMode()
-    {
-        _lastTurnedToBall = Time.time;
-
-        hogRoot.GetComponent<Animator>().SetBool("IsWalking", false);
-        hogRoot.GetComponent<Animator>().SetBool("IsBall", true);
-        _hogCharacterController.enabled = false;
-        _hogThirdPersonController.enabled = false;
-        _hogCollider.enabled = false;
-        // hogRoot.SetActive(false);
-
-        _ballController.enabled = true;
-        _ballMover.enabled = true;
-        // _ballRigidbody.isKinematic = false;
-        _ballCollider.enabled = true;
+        _animator.SetBool(IsWalking, false);
+        _animator.SetBool(IsBall, true);
         ballRoot.SetActive(true);
-        _ballGrower.PrepareForBallMode();
-
-        _ballController.PrepareForStartRolling();
-
-        _playerInputMediator.SetInputReceiver(_ballController);
-
-        _isBall = true;
-
-        ForceExitAnyDialog();
     }
 
-    public void SetToWalkingMode()
+    public void ShowWalking()
     {
-        _lastSwitchedToWalking = Time.time;
-
-        _ballController.PrepareForStopRolling();
-
-        _ballController.enabled = false;
-        _ballMover.enabled = false;
-        _ballCollider.enabled = false;
-        // _ballRigidbody.isKinematic = true;
+        _animator.SetBool(IsBall, false);
         ballRoot.SetActive(false);
-        _ballGrower.PrepareForWalkingMode();
-
-        var zeroRotation = Quaternion.identity;
-        var currentRotation = hogRoot.transform.rotation.eulerAngles;
-        hogRoot.transform.rotation = Quaternion.Euler(
-            zeroRotation.x,
-            currentRotation.y,
-            zeroRotation.z
-        );
-        _hogCharacterController.enabled = true;
-        _hogThirdPersonController.enabled = true;
-        _hogCollider.enabled = true;
-        hogRoot.GetComponent<Animator>().SetBool("IsBall", false);
-
-        _playerInputMediator.SetInputReceiver(_hogThirdPersonController);
-
-        _isBall = false;
-    }
-
-    private bool HogNotOnIsland()
-    {
-        return HogOnSnow() || HogInAir();
-    }
-
-    public bool HogInAir()
-    {
-        var hitGround = Physics.Raycast(hogRoot.transform.position, Vector3.down, transform.localScale.x * 2f);
-
-        return !hitGround;
-    }
-
-    private bool HogOnIce()
-    {
-        return Physics.OverlapSphere(transform.position, 2f).Any(hit => hit.CompareTag("Ice"));
-    }
-
-    private bool HogOnSnow()
-    {
-        return Physics.OverlapSphere(transform.position, 2f).Any(hit => hit.CompareTag("Terrain"));
-    }
-
-    public bool IsSnowBall()
-    {
-        return _isBall;
-    }
-
-    public void CloseToNpc()
-    {
-        _lastCloseToNpc = Time.time;
-    }
-
-    public bool OnIsland()
-    {
-        var onIsland = Physics.OverlapSphere(hogRoot.transform.position, 2f).Any(hit => hit.CompareTag("Island"));
-
-        return onIsland;
-    }
-
-    public Vector3 GetPlayerFeetPosition()
-    {
-        if (_isBall)
-        {
-            var position = _ballMover.transform.position;
-            return new Vector3(
-                position.x,
-                position.y - _ballGrower.GetRadius(),
-                position.z
-            );
-        }
-        else
-        {
-            return _hogThirdPersonController.transform.position;
-        }
-    }
-
-    private void HandleTouchControls()
-    {
-        var input = _playerInputMediator.GetInput();
-        foreach (Touch touch in Input.touches)
-        {
-            if (touch.phase == TouchPhase.Ended)
-            {
-                input.OnMoveTouch(Vector2.zero);
-                input.OnStopJumpTouch();
-                input.OnSprintEndTouch();
-                _jumping = false;
-                _move = Vector2.zero;
-                _sprinting = false;
-                _switchedMode = false;
-            }
-            else
-            {
-                if (touch.phase == TouchPhase.Began && touch.position.x < Screen.width * .2f)
-                {
-                    input.OnJumpTouch();
-                    _jumping = true;
-                }
-                else if (touch.phase == TouchPhase.Began &&  touch.position.x > Screen.width * .8f)
-                {
-                    input.OnSwitchModeTouch();
-                    _switchedMode = true;
-                }
-                else
-                {
-                    if (touch.phase == TouchPhase.Began)
-                    {
-                        _startTouch = touch.position;
-                    }
-
-                    var startMiddle = _startTouch;
-                    var circularCurrent = (touch.position - startMiddle);
-                    
-                    var max = 300f;
-                    var normalized = new Vector2(
-                        Mathf.Clamp(circularCurrent.x, -max, max),
-                        Mathf.Clamp(circularCurrent.y, -max, max)
-                    );
-                    var moveVector = normalized / max;
-
-                    if (moveVector.magnitude > .8f)
-                    {
-                        input.OnSprintStartTouch();
-                        _sprinting = true;
-                    }
-                    else
-                    {
-                        input.OnSprintEndTouch();
-                        _sprinting = false;
-                    }
-
-                    input.OnMoveTouch(moveVector);
-
-                    _move = moveVector;
-                }
-            }
-        }
-
-        var text = $"Move: {_move} - Jumping: {_jumping} - switch: {_switchedMode} - sprinting: {_sprinting}";
-        UIManager.Instance.SetSubtitle(text);
-    }
-
-    private void ForceExitAnyDialog()
-    {
-        var hits = Physics.OverlapSphere(ballRoot.transform.position, 5f);
-        foreach (var hit in hits)
-        {
-            var npc = hit.GetComponent<Npc>();
-            if (npc)
-            {
-                npc.ForceExitDialog();
-            }
-        }
     }
 }

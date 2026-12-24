@@ -1,3 +1,4 @@
+using AfterTheFire;
 using System;
 using Core;
 using UnityEngine;
@@ -16,6 +17,7 @@ public class CheatEngine : MonoSingleton<CheatEngine>
     {
         if (_cheat == "AGGE")
         {
+            if (!_cheatMode) GameWorld.Entities.AddComponent<Cheating>(GameWorld.Player);
             _cheatMode = true;
         }
         else if (_cheat == "AGG" && Input.GetKeyDown(KeyCode.A))

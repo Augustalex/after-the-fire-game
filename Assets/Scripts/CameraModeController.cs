@@ -1,18 +1,18 @@
 using System.Collections;
 using System.Collections.Generic;
-using Cinemachine;
+
 using Core;
 using UnityEngine;
 
 public class CameraModeController : MonoSingleton<CameraModeController>
 {
-    [SerializeField] private CinemachineVirtualCamera introCamera;
+    [SerializeField] private Unity.Cinemachine.CinemachineVirtualCamera introCamera;
 
-    [SerializeField] private CinemachineVirtualCamera playerCamera;
+    [SerializeField] private Unity.Cinemachine.CinemachineVirtualCamera playerCamera;
 
-    [SerializeField] private CinemachineVirtualCamera telescopeCamera;
+    [SerializeField] private Unity.Cinemachine.CinemachineVirtualCamera telescopeCamera;
 
-    [SerializeField] private CinemachineVirtualCamera npcCamera;
+    [SerializeField] private Unity.Cinemachine.CinemachineVirtualCamera npcCamera;
 
     public void SetToPlayerCamera()
     {

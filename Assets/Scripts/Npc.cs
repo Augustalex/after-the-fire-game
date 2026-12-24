@@ -1,9 +1,10 @@
-﻿using System;
+using AfterTheFire;
+using System;
 using quests;
 using UnityEngine;
 
 [RequireComponent(typeof(IslandQuests))]
-public class Npc : MonoBehaviour
+public class Npc : MonoBehaviour, IPlayerZone
 {
     public string part1CompletedText = "Nice! Now fetch me # cones";
     public string allCompletedText = "Thanks for the # cones! Here's a worm to your pot!";
@@ -40,59 +41,24 @@ public class Npc : MonoBehaviour
         }
     }
 
-    private void OnTriggerEnter(Collider other)
+    public void OnPlayerEnter(PlayerMode mode)
     {
         if (!islandNpc) return;
 
         if (_currentState == State.IslandOnFire)
         {
-            if (other.CompareTag("Player"))
-            {
-                if (_currentState == State.IslandOnFire)
-                {
-                    UIManager.Instance.SetSubtitle(WhimperingFireText);
-                }
-            }
+            if (mode == PlayerMode.Ball) UIManager.Instance.SetSubtitle(WhimperingFireText);
         }
-        else
+        else if (mode == PlayerMode.Walking)
         {
-            if (other.CompareTag("PlayerHog"))
-            {
-                NpcCamera.Instance.FocusOnNpc(transform);
-                UpdateStateMachine(other);
-            }
+            NpcCamera.Instance.FocusOnNpc(transform);
+            UpdateStateMachine();
         }
     }
 
-    private void OnTriggerStay(Collider other)
+    public void OnPlayerExit(PlayerMode mode)
     {
-        if (!islandNpc) return;
-
-        if (other.CompareTag("Player") || other.CompareTag("PlayerHog"))
-        {
-            other.GetComponentInParent<PlayerModeController>().CloseToNpc();
-        }
-    }
-
-    private void OnTriggerExit(Collider other)
-    {
-        if (!islandNpc) return;
-
-        
-        if (_currentState == State.IslandOnFire)
-        {
-            if (other.CompareTag("Player") || other.CompareTag("PlayerHog"))
-            {
-                ExitDialog();
-            }   
-        }
-        else
-        {
-            if (other.CompareTag("PlayerHog"))
-            {
-                ExitDialog();
-            }  
-        }
+        if (islandNpc && (_currentState == State.IslandOnFire || mode == PlayerMode.Walking)) ExitDialog();
     }
 
     public void OnPart1Complete()
@@ -110,7 +76,7 @@ public class Npc : MonoBehaviour
         }
     }
 
-    private void UpdateStateMachine(Collider other)
+    private void UpdateStateMachine()
     {
         CheckIfQuestIsCompleted();
 
@@ -121,15 +87,13 @@ public class Npc : MonoBehaviour
         }
         else if (_currentState == State.AllCompleted && !_collectedReward)
         {
-            var playerInventory = other.GetComponentInParent<PlayerInventory>();
-            CollectReward(playerInventory);
+            CollectReward(GameManager.Instance.playerInventory);
             
             ShowAllQuestsCompletedText();
         }
         else if (_islandQuests.HasQuest())
         {
-            var playerInventory = other.GetComponentInParent<PlayerInventory>();
-            _islandQuests.InteractWithOngoingQuest(playerInventory);
+            _islandQuests.InteractWithOngoingQuest(GameManager.Instance.playerInventory);
         }
         else
         {
@@ -158,11 +122,6 @@ public class Npc : MonoBehaviour
     public int GetNumberOfCompletedQuests()
     {
         return _collectedReward ? 1 : 0;
-    }
-
-    public void ForceExitDialog()
-    {
-        ExitDialog();    
     }
 
     private void ExitDialog()

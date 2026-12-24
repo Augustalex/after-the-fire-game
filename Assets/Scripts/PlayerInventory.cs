@@ -1,171 +1,63 @@
 using System;
-using System.Collections;
-using System.Collections.Generic;
-using TMPro;
+using AfterTheFire;
 using UnityEngine;
-using UnityEngine.InputSystem;
+using Items = AfterTheFire.Inventory;
 
+/// Gives quests and UI access to the inventory on the player entity.
 public class PlayerInventory : MonoBehaviour
 {
-    [Serializable]
-    public struct InventoryState
-    {
-        public int pineCones;
-        public int beetles;
-        public int logs;
-    }
-    
-    private InventoryState _inventoryState = new InventoryState
-    {
-        pineCones = 0,
-        beetles = 0,
-        logs = 0,
-    };
-    
     public event Action Updated;
-    
-    private string _cheat;
 
     private void Update()
     {
-        if (CheatEngine.Instance.Cheating())
-        {
-            if (Input.GetKeyDown(KeyCode.F))
-            {
-                GameManager.Instance.OnIslandCompleted();
-            }
-            if (Input.GetKeyDown(KeyCode.X))
-            {
-                RegisterPickedUpWorm();
-            }
-            if (Input.GetKeyDown(KeyCode.Z))
-            {
-                RegisterPickedUpLog();
-            }
-            if (Input.GetKeyDown(KeyCode.C))
-            {
-                RegisterPickedUpSeed();
-            }
-        }
+        if (!CheatEngine.Instance.Cheating()) return;
+        if (Input.GetKeyDown(KeyCode.F)) GameManager.Instance.OnIslandCompleted();
+        if (Input.GetKeyDown(KeyCode.X)) RegisterPickedUpWorm();
+        if (Input.GetKeyDown(KeyCode.Z)) Change((ref Items i) => i.Logs++);
+        if (Input.GetKeyDown(KeyCode.C)) Change((ref Items i) => i.PineCones++);
     }
 
-    public int TryGetCones(int n)
+    public int GetCones() => State.PineCones;
+    public int GetLogs() => State.Logs;
+    public int GetWorms() => State.Beetles;
+
+    /// The simulation has already counted the item.
+    public void ShowPickedUp(ItemKind kind)
     {
-        int seedsToReturn = n;
-
-        int cones = GetCones();
-        int newSeeds = cones - n;
-        if (newSeeds <= 0)
-        {
-            seedsToReturn = cones;
-            UpdatePineConeCount(0);
-        }
-        else
-        {
-            UpdatePineConeCount(newSeeds);
-        }
-
-        return seedsToReturn;
-    }
-
-    public int RemoveCones(int n)
-    {
-        var newSeeds = GetCones() - n;
-        if (newSeeds <= 0)
-        {
-            newSeeds = 0;
-        }
-        UpdatePineConeCount(newSeeds);
-        
-        return newSeeds;
-    }
-
-    public void RegisterPickedUpLog()
-    {
-        UpdateLogCount(GetLogs() + 1);
-        TutorialManager.Instance.CollectedLogs();
-    }
-
-    public void RegisterPickedUpSeed()
-    {
-        UpdatePineConeCount(GetCones() + 1);
-        TutorialManager.Instance.PickedUpPineCone();
+        if (kind == ItemKind.Log) TutorialManager.Instance.CollectedLogs();
+        else TutorialManager.Instance.PickedUpPineCone();
+        Refresh();
     }
 
     public void RegisterPickedUpWorm()
     {
-        // This will trigger an animation that in the end triggers the method "IncreaseBugWithOne"
+        // This starts an animation that ends by calling IncreaseBugWithOne
         UIManager.Instance.GetABug();
         SfxManager.Instance.PlaySfx("gettingBug");
     }
 
-    public void IncreaseBugWithOne() // This is called by the GetABug animation
-    {
-        UpdateBeetleCount(GetWorms() + 1);
-    }
+    public void IncreaseBugWithOne() => Change((ref Items i) => i.Beetles++);
 
-    public void ConsumeWorm()
-    {
-        UpdateBeetleCount(GetWorms() - 1);
-    }
+    public void ConsumeWorm() => Change((ref Items i) => i.Beetles--);
 
     public int ConsumeWoodUpToAmount(int amount)
     {
-        var currentLogCount = GetLogs();
-        var toTake = Math.Min(currentLogCount, amount);
-        UpdateLogCount(currentLogCount - toTake);
-
-        return toTake;
-    }
-    
-    public int GetCones()
-    {
-        return _inventoryState.pineCones;
+        var taken = Math.Min(GetLogs(), amount);
+        Change((ref Items i) => i.Logs -= taken);
+        return taken;
     }
 
-    public int GetLogs()
+    public void Refresh() => Updated?.Invoke();
+
+    private static Items State => GameWorld.IsAlive ? GameWorld.GetPlayer<Items>() : default;
+
+    private delegate void Edit(ref Items inventory);
+
+    private void Change(Edit edit)
     {
-        return _inventoryState.logs;
-    }
-    
-    public int GetWorms()
-    {
-        return _inventoryState.beetles;
-    }
-    
-    private void UpdatePineConeCount(int newCount)
-    {
-        _inventoryState = new InventoryState
-        {
-            pineCones = newCount,
-            beetles = _inventoryState.beetles,
-            logs = _inventoryState.logs
-        };
-        TriggerUpdateEvent();
-    }
-    private void UpdateBeetleCount(int newCount)
-    {
-        _inventoryState = new InventoryState
-        {
-            pineCones = _inventoryState.pineCones,
-            beetles = newCount,
-            logs = _inventoryState.logs
-        };
-        TriggerUpdateEvent();
-    }
-    private void UpdateLogCount(int newCount)
-    {
-        _inventoryState = new InventoryState
-        {
-            pineCones = _inventoryState.pineCones,
-            beetles = _inventoryState.beetles,
-            logs = newCount
-        };
-        TriggerUpdateEvent();
-    }
-    
-    private void TriggerUpdateEvent()
-    {
-        Updated?.Invoke();
+        var inventory = GameWorld.GetPlayer<Items>();
+        edit(ref inventory);
+        GameWorld.SetPlayer(inventory);
+        Refresh();
     }
 }

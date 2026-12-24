@@ -1,88 +1,64 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using PlayerInput = AfterTheFire.PlayerInput;
 
+/// Passes the messages from the Input System on to the player entity.
 public class PlayerInputMediator : MonoBehaviour
 {
-    private IPlayerInputReceiver _currentPlayerInputReceiver;
+    private const float ReleaseDeadZone = .1f;
 
-    public void SetInputReceiver(IPlayerInputReceiver receiver)
+    private FollowSphere _followSphere;
+    private PlayerCameraLookController _lookController;
+
+    private void Start()
     {
-        if (_currentPlayerInputReceiver != null)
-        {
-            receiver.SyncMove(_currentPlayerInputReceiver);
-        }
-
-        _currentPlayerInputReceiver = receiver;
+        _followSphere = FindFirstObjectByType<FollowSphere>();
+        _lookController = FindFirstObjectByType<PlayerCameraLookController>();
     }
 
-    public void OnMove(InputValue value)
-    {
-        _currentPlayerInputReceiver.OnMove(value);
-    }
+    public void OnMove(InputValue value) => Change((ref PlayerInput input) => input.Move = value.Get<Vector2>());
 
-    public void OnMoveTouch(Vector2 value)
+    public void OnJump(InputValue value) => Change((ref PlayerInput input) =>
     {
-        _currentPlayerInputReceiver.OnMoveTouch(value);
-    }
+        input.Jump = value.Get<float>() > 0f;
+        input.JumpPressed |= input.Jump;
+    });
 
-    public void OnJumpTouch()
+    public void OnSprint(InputValue value) => Change((ref PlayerInput input) =>
     {
-        _currentPlayerInputReceiver.OnJumpTouch();
-    }
-    
+        input.Sprint = value.isPressed;
+        input.SprintPressed |= input.Sprint;
+    });
+
+    public void OnRelease(InputValue value) => Change((ref PlayerInput input) =>
+    {
+        var force = value.Get<float>();
+        input.Release = force > ReleaseDeadZone ? force : 0f;
+    });
+
+    public void OnSwitchMode(InputValue value) =>
+        Change((ref PlayerInput input) => input.SwitchModePressed |= value.isPressed);
+
+    public void OnUse(InputValue value) => Change((ref PlayerInput input) => input.UsePressed |= value.isPressed);
+
     public void OnLook(InputValue value)
     {
-        _currentPlayerInputReceiver.OnLook(value);
+        var look = value.Get<Vector2>();
+        _followSphere.SetLook(look);
+        _lookController.SetLook(look);
     }
 
-    public void OnJump(InputValue value)
-    {
-        _currentPlayerInputReceiver.OnJump(value);
-    }
+    public void OnMenu(InputValue value) => UIManager.Instance.ToggleMenu();
 
-    public void OnSprint(InputValue value)
-    {
-        _currentPlayerInputReceiver.OnSprint(value);
-    }
+    public void OnGameMenu(InputValue value) => GameMenuController.Instance.ToggleGameMenu();
 
-    public void OnRelease(InputValue value)
-    {
-        _currentPlayerInputReceiver.OnRelease(value);
-    }
+    private delegate void Edit(ref PlayerInput input);
 
-    public void OnSprintStartTouch()
+    private static void Change(Edit edit)
     {
-        _currentPlayerInputReceiver.OnSprintStartTouch();
-    }
-
-
-    public void OnSprintEndTouch()
-    {
-        _currentPlayerInputReceiver.OnSprintEndTouch();
-    }
-
-    public void OnSwitchMode(InputValue value)
-    {
-        _currentPlayerInputReceiver.OnSwitchMode(value);
-    }
-    
-    public void OnSwitchModeTouch()
-    {
-        _currentPlayerInputReceiver.OnSwitchModeTouch();
-    }
-
-    public void OnMenu(InputValue value)
-    {
-        _currentPlayerInputReceiver.OnMenu(value);
-    }
-
-    public void OnGameMenu(InputValue value)
-    {
-        GameMenuController.Instance.ToggleGameMenu();
-    }
-
-    public IPlayerInputReceiver GetInput()
-    {
-        return _currentPlayerInputReceiver;
+        if (!GameWorld.IsAlive) return;
+        var input = GameWorld.GetPlayer<PlayerInput>();
+        edit(ref input);
+        GameWorld.SetPlayer(input);
     }
 }

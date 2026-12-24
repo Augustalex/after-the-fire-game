@@ -4,9 +4,6 @@ using UnityEngine;
 
 public class FollowSphere : MonoBehaviour
 {
-    public GameObject hog;
-    public GameObject ball;
-    public PlayerController playerController;
     private PlayerModeController _playerModeController;
 
     private const float FlatVelocityOffsetScale = .8f;
@@ -18,7 +15,6 @@ public class FollowSphere : MonoBehaviour
     private Vector3 velocity;
     private Vector3 flatLookVelocity;
     private float yLookVelocity;
-    private Rigidbody _rigidbody;
     private Vector2 _look;
 
     private Vector3 _currentLookOffset;
@@ -30,7 +26,6 @@ public class FollowSphere : MonoBehaviour
     void Start()
     {
         _playerModeController = FindObjectOfType<PlayerModeController>();
-        _rigidbody = ball.GetComponentInParent<Rigidbody>();
 
         _currentLookOffset = Vector3.zero;
         _followPosition = transform.position;
@@ -73,7 +68,7 @@ public class FollowSphere : MonoBehaviour
 
         var smoothTime = .7f;
         var actualPosition = target.position;
-        var bodyVelocity = _rigidbody.velocity;
+        var bodyVelocity = _playerModeController.Velocity;
         var flatVelocity = new Vector3(bodyVelocity.x, 0, ModifyZVelocityOffset(bodyVelocity.z)) *
                            FlatVelocityOffsetScale;
         var heightVelocity = bodyVelocity.magnitude * HeightVelocityOffsetScale;

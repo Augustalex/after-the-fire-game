@@ -9,7 +9,7 @@ Material:
   m_PrefabAsset: {fileID: 0}
   m_Name: M Toon Spacy Outline
   m_Shader: {fileID: 4800000, guid: 589366c8d179a91428574ab8bc5cf021, type: 3}
-  m_ShaderKeywords: SPECULAR_ON _RAMP_OFF _TEXMODE_OFF
+  m_ShaderKeywords: TOON_SPECULAR_ON _RAMP_OFF _TEXMODE_OFF
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
