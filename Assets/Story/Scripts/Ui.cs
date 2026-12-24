@@ -167,8 +167,8 @@ public static class Ui
 
     private static readonly (string, string, string)[] Names =
     {
-        ("{use}", "E", "B"), ("{build}", "CTRL", "LT"), ("{jump}", "SPACE", "A"), ("{throw}", "Q", "X"),
-        ("{fast}", "SHIFT", "RT"), ("{next}", "TAB", "D-PAD UP"), ("{book}", "ESC", "START"), ("{move}", "WASD", "LEFT STICK"),
+        ("{use}", "E", "B"), ("{build}", "CTRL", "LT"), ("{dig}", "LEFT CLICK", "RT"), ("{jump}", "SPACE", "A"), ("{throw}", "Q", "X"),
+        ("{fast}", "SHIFT", "RB"), ("{next}", "TAB", "D-PAD UP"), ("{book}", "ESC", "START"), ("{move}", "WASD", "LEFT STICK"),
         ("{look}", "MOUSE", "RIGHT STICK"), ("{page}", "A/D", "LB/RB")
     };
 

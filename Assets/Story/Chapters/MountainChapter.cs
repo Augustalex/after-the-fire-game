@@ -6,13 +6,11 @@ using UnityEngine;
 public partial class Story
 {
     private const string FindTheLens = "Find the lens";
-    private const string BuildABeacon = "Build a tower to aim at";
     private const string SeeTheTruth = "Look at midwinter night";
 
     private static readonly Vector2 LensSpot = new(84f, -78f);
-    private static readonly Vector2 SignalSpot = new(70f, -120f);
     private static readonly Vector3 Telescope = new(155.9f, 73f, -133f);
-    private static readonly Vector2 ObservatorySpot = new(163f, -135f);
+    private static readonly Vector2 ObservatorySpot = new(156f, -134f);
 
     private IEnumerable<Step> MountainChapter()
     {
@@ -37,16 +35,10 @@ public partial class Story
         Teach(Skill.Dive);
 
         yield return new DigUp("Find the lens in the snow below the mountain", "Lens", LensSpot.x, LensSpot.y, .8f).For(FindTheLens);
-        yield return new Scene("Not a scratch! But the way up is long, and the clouds are coming in.",
-            "If I raise a tower down here, Ture can point the telescope at it and aim it right.").For(BuildABeacon);
-
-        yield return new BuildUp("Raise a tall tower for Ture to aim at", 2.6f, SignalSpot).For(BuildABeacon);
-        var beacon = NaturalGround(SignalSpot.x, SignalSpot.y) + Vector3.up * 2.6f;
-        AddFlame(beacon, .8f);
         Teach(Skill.GiantBall);
 
         yield return new Talk(Cast.Ture, "Bring the lens to Ture",
-            "Ture: Splendid. In with the lens... aim at your tower... ah! Sharp as a spine.",
+            "Ture: Splendid. In with the lens... a drop of oil... ah! Sharp as a spine.",
             "Ture: Now then. Midwinter night. I have it noted here, minute by minute.",
             "Ture: The telescope remembers where it pointed. Come and look for yourself.").For(SeeTheTruth);
         yield return new GoTo("Look through the telescope", Telescope, 3.5f).For(SeeTheTruth);
@@ -64,7 +56,7 @@ public partial class Story
             "Ture: Help me with the trees. Then go home and tell them. The truth is lighter when you carry it together.").For(PlantAForest);
         yield return new PlantTrees(island, "Plant pine cones on Mt. Winter").For(PlantAForest);
         Bloom(147f, -129f, 120f, 120f, 110, 14);
-        Props.Stand("Observatory", ObservatorySpot.x, ObservatorySpot.y, 300f, 1.1f);
+        Props.Solid(Props.Stand("Observatory", ObservatorySpot.x, ObservatorySpot.y, 300f, 1.1f), 2f, 1.5f);
 
         yield return new Talk(Cast.Ture, "Say goodbye to Ture",
             "Ture: A proper roof over the telescope! Bo sent a drawing. It has five walls. I'm rather fond of it.",

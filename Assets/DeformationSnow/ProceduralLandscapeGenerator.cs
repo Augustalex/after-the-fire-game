@@ -92,6 +92,9 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
         _converter.Dispose();
     }
 
+    /// The ball bumps into this from now on. The collider stays where it is, so it only suits things that don't move.
+    public void MakeSolid(UnityEngine.Collider source) => _converter.ConvertCollider(source);
+
     // ---- Settings -------------------------------------------------------------------------------
 
     private void CreateSettings()
@@ -123,8 +126,8 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
 
     private static BallSettings CreateBallSettings(PlayerData data) => new BallSettings
     {
-        RollSpeed = data.rollSpeed, SprintSpeed = data.sprintSpeed, BuildSpeed = data.buildSpeed, Acceleration = data.acceleration,
-        TurnAcceleration = data.turnAcceleration, Braking = data.braking, AirAcceleration = data.airAcceleration,
+        RollSpeed = data.rollSpeed, SprintSpeed = data.sprintSpeed, BuildSpeed = data.buildSpeed,
+        DigSpeed = data.digSpeed, Acceleration = data.acceleration, TurnAcceleration = data.turnAcceleration, Braking = data.braking, AirAcceleration = data.airAcceleration,
         RiseGravity = data.riseGravity, FallGravity = data.fallGravity, JumpHeight = data.jumpHeight,
         SlamJumpHeight = data.slamJumpHeight, JumpBuffer = data.jumpBuffer, CoyoteTime = data.coyoteTime,
         SlamSpeed = data.slamSpeed, HitStunTime = data.hitStunTime, HitBounce = data.hitBounce, MaxScale = data.maxScale
@@ -217,6 +220,7 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
         var islandBuffer = _entities.AddBuffer<TinyIslandPrefab>(world);
         foreach (var island in islands) islandBuffer.Add(island);
 
+        GreenTrees.Create(forest.treeTemplates[0].GetComponent<WildTree>().itemTemplate);
         var templates = FindFirstObjectByType<TemplateLibrary>();
         AddSingleton(new ItemPrefabs
         {

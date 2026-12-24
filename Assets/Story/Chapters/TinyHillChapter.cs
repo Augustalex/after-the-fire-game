@@ -13,7 +13,7 @@ public partial class Story
     private static readonly Vector2 HillMiddle = new(101f, 93f);
     private static readonly Vector2 LandingSpot = new(152f, 60f);
     private static readonly Vector2 HoopSpot = new(66f, 50f);
-    private static readonly Vector2 FortSpot = new(110.5f, 98f);
+    private static readonly Vector2 FortSpot = new(115.5f, 95.5f);
 
     private IEnumerable<Step> TinyHillChapter()
     {
@@ -36,7 +36,7 @@ public partial class Story
             "Kotte: A red light... I believe you.",
             "Tuva: Then you're in my gang. But first the test. Everyone in the gang has to be FAST.").For(WinTheRace);
 
-        yield return new Race("Race through the gates around Tiny Hill", 25f, RaceTrack().ToArray()).For(WinTheRace);
+        yield return new Race("Race through the gates around Tiny Hill", 19f, RaceTrack().ToArray()).For(WinTheRace);
         yield return new Talk(Cast.Tuva, "Report to Tuva",
             "Tuva: You didn't even fall over! OK. Test two. Aim!",
             "Tuva: You can throw bits of your ball, with {throw}. I hit Bo in the hat once. From HERE.",
@@ -74,7 +74,7 @@ public partial class Story
             "Tuva: You look funny. Let's plant trees. Planting always cheers me up.").For(PlantAForest);
         yield return new PlantTrees(island, "Plant pine cones on Tiny Hill").For(PlantAForest);
         Bloom(101f, 93f, 56f, 50f, 60, 13);
-        Props.Stand("House", FortSpot.x, FortSpot.y, 180f, .9f);
+        Props.Solid(Props.Stand("House", FortSpot.x, FortSpot.y, 180f, .9f), 1.7f, 1.5f);
 
         yield return new Talk(Cast.Tuva, "Admire Tuva's new den",
             "Tuva: A gang needs a den! Bo sent the planks. He says it's a loan. He's so nice when he's angry.",

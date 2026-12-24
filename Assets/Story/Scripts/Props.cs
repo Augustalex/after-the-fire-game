@@ -8,6 +8,7 @@ using UnityEngine;
 public static class Props
 {
     private const float PopTime = .5f;
+    private static float _fullSize = 1f;
 
     public static GameObject Add(string model, Vector3 position, float yaw = 0f, float scale = 1f)
     {
@@ -15,6 +16,7 @@ public static class Props
             Story.Instance.transform);
         prop.name = model;
         prop.transform.localScale = Vector3.one * scale;
+        _fullSize = scale;
         Pop(prop);
         return prop;
     }
@@ -22,6 +24,25 @@ public static class Props
     /// Adds a model on whatever is below, such as an island or the snow.
     public static GameObject Stand(string model, float x, float z, float yaw = 0f, float scale = 1f) =>
         Add(model, Ground(x, z), yaw, scale);
+
+    /// A building or a trunk that stands in the way: a pillar as wide and high as given, in the units of the model.
+    public static GameObject Solid(GameObject prop, float radius, float height)
+    {
+        // The shape has to be right from the start, also while the model still grows into place.
+        var size = prop.transform.localScale;
+        var layer = prop.layer;
+        if (radius > 1f) prop.layer = Layers.BuildingNumber;
+        prop.transform.localScale = Vector3.one * _fullSize;
+        var shape = prop.AddComponent<UnityEngine.CapsuleCollider>();
+        shape.radius = radius;
+        shape.height = height + radius * 2f;
+        shape.center = Vector3.up * (height * .5f);
+        Object.FindFirstObjectByType<ProceduralLandscapeGenerator>().MakeSolid(shape);
+        Object.Destroy(shape);
+        prop.transform.localScale = size;
+        prop.layer = layer;
+        return prop;
+    }
 
     /// A round lump of snow, for snowmen.
     public static GameObject Snowball(Vector3 position, float diameter)

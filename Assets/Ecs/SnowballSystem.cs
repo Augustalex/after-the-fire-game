@@ -94,7 +94,7 @@ namespace AfterTheFire
                 var hitSolid = physics.CastRay(new RaycastInput
                 {
                     Start = position, End = position + step,
-                    Filter = Layers.Query(Layers.Island | Layers.Ice | Layers.Tree | Layers.Default)
+                    Filter = Layers.Query(Layers.Island | Layers.Ice | Layers.Tree | Layers.Default | Layers.Building)
                 }, out var hit);
                 position = hitSolid ? hit.Position : position + step;
                 transform.ValueRW.Rotation = math.mul(quaternion.RotateX(12f * deltaTime), transform.ValueRO.Rotation);

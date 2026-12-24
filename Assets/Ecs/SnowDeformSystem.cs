@@ -11,7 +11,10 @@ namespace AfterTheFire
     public enum SnowStampKind : byte
     {
         Mound,
-        Crater
+        Crater,
+
+        /// Snow that is gone, without anything thrown up around the hole.
+        Melt
     }
 
     /// Asks for snow to be added or blown away somewhere. Lives on the player entity.
@@ -40,14 +43,19 @@ namespace AfterTheFire
     [UpdateBefore(typeof(PhysicsSystemGroup))]
     public partial struct SnowDeformSystem : ISystem
     {
-        /// Share of the loosened snow that sticks to the ball. The rest ends up beside the track or is pressed together.
+        /// Share of the loosened snow that sticks to the ball. The rest ends up beside the track, and so does everything
+        /// that a full ball has no room for. No snow is ever lost.
         private const float PickUp = .9f;
-        private const float Bank = .1f;
-        private const float BankWhenFull = .7f;
+
+        /// How fast the ball digs itself down, in metres per second.
+        private const float DigRate = 4.5f;
 
         /// Cubic metres a full-size ball can let go of per second.
-        private const float LayRate = 9f;
+        private const float LayRate = 10f;
         private const float RampSlope = .55f;
+
+        /// How much deeper a track gets every time it is used, in metres per metre rolled.
+        private const float Wear = .08f;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -83,9 +91,11 @@ namespace AfterTheFire
                 var radius = BallSize.Radius(transformRef.ValueRO.Scale);
                 var flat = velocity.ValueRO.Linear.xz;
                 var speed = math.length(flat);
-                var direction = speed > .2f ? flat / speed : new float2(0f, 1f);
-                var onSnow = ground.ValueRO.Touching && ground.ValueRO.Type == GroundType.Snow;
-                var laying = input.ValueRO.Release > 0f && ball.Snow > 0f && ball.StunTime <= 0f;
+                var touching = ground.ValueRO.Touching;
+                var onSnow = touching && ground.ValueRO.Type == GroundType.Snow;
+                var able = ball.StunTime <= 0f && !player.ValueRO.Busy;
+                var laying = able && input.ValueRO.Release > 0f && ball.Snow > 0f && (onSnow || !touching);
+                ball.Digging = able && !laying && input.ValueRO.Dig && onSnow;
 
                 if (ground.ValueRO.Landed) Land(ref field, ref ball, position, radius, ground.ValueRO.Impact, onSnow);
                 if (ball.Slamming && ground.ValueRO.Landed)
@@ -97,27 +107,28 @@ namespace AfterTheFire
                     splashes.Add(new Splash {Position = position, Radius = size + 1f});
                 }
 
-                if (laying && (onSnow || !ground.ValueRO.Touching))
+                if (laying)
                 {
                     var budget = math.min(ball.Snow, LayRate * input.ValueRO.Release * deltaTime *
-                                                     math.lerp(.5f, 1f, ball.Growth));
+                                                     math.lerp(.6f, 1f, ball.Growth));
                     ball.Snow -= Lay(ref field, position, flat, speed, radius, budget, onSnow, out var share);
                     ball.BuildPace = math.lerp(ball.BuildPace, share, .3f);
                 }
-                else if (onSnow)
+                else
                 {
+                    // Whatever is in the way gives way, also when the ball flies through a pile.
                     ball.BuildPace = 1f;
-                    var lead = speed > .2f ? math.max(radius * .8f, .45f) : 0f;
-                    var wear = .06f * speed * deltaTime;
-                    var removed = SnowBrush.Roll(ref field, position,
-                        -ground.ValueRO.Normal.xz / ground.ValueRO.Normal.y, direction, lead, radius, wear);
-                    var before = ball.Snow;
-                    ball.Snow = math.min(ball.Snow + removed * PickUp, BallSize.MaxSnow(settings.MaxScale, ball.StartScale));
-                    var full = ball.Snow - before < removed * PickUp * .5f;
-                    if (removed > 0f && speed > .2f)
-                        SnowBrush.Berm(ref field, position.xz, direction, radius, removed * (full ? BankWhenFull : Bank));
+                    var from = math.distance(ball.PressedAt, position) < 2f ? ball.PressedAt : position;
+                    var removed = SnowBrush.Press(ref field, from, position, radius, onSnow ? Wear * speed * deltaTime : 0f);
+                    if (ball.Digging) removed += SnowBrush.Dig(ref field, position, radius, DigRate * deltaTime);
+
+                    var taken = math.min(removed * PickUp, BallSize.MaxSnow(settings.MaxScale, ball.StartScale) - ball.Snow);
+                    ball.Snow += math.max(0f, taken);
+                    if (removed > 0f)
+                        SnowBrush.Bank(ref field, position.xz, ball.Heading, speed < 1f, radius, removed - math.max(0f, taken));
                 }
 
+                ball.PressedAt = position;
                 BallSize.Apply(ref ball, ref transformRef.ValueRW, settings.MaxScale);
             }
         }
@@ -134,6 +145,9 @@ namespace AfterTheFire
                 return budget;
             }
 
+            if (SnowBrush.IsInHole(field, position.xz, radius))
+                return SnowBrush.Fill(ref field, position.xz, radius, budget);
+
             if (speed < .6f)
             {
                 SnowBrush.Pile(ref field, position.xz, radius, budget);
@@ -143,9 +157,6 @@ namespace AfterTheFire
             var direction = velocity / speed;
             var used = SnowBrush.Ramp(ref field, position.xz, field.HeightAt(position.xz), direction, radius, RampSlope,
                 budget, out share);
-            var min = (int2) math.floor((position.xz - 3f * radius - 1f) / SnowField.Spacing);
-            var max = (int2) math.ceil((position.xz + 3f * radius + 1f) / SnowField.Spacing);
-            SnowBrush.Settle(ref field, min, max);
             return used;
         }
 
@@ -160,7 +171,7 @@ namespace AfterTheFire
                 ball.Snow += SnowBrush.Crater(ref field, position.xz, SlamSize(radius, impact),
                     .35f + radius * .5f + impact * .012f);
             else if (impact > softLanding)
-                ball.Snow += SnowBrush.Crater(ref field, position.xz, radius * 1.5f,
+                ball.Snow += SnowBrush.Crater(ref field, position.xz, radius * 1.2f,
                     math.min(radius * .7f, (impact - softLanding) * .02f));
         }
 
@@ -168,7 +179,7 @@ namespace AfterTheFire
         {
             if (!field.IsLoaded(stamp.Position)) return;
             if (stamp.Kind == SnowStampKind.Mound) SnowBrush.Mound(ref field, stamp.Position, stamp.Size);
-            else SnowBrush.Crater(ref field, stamp.Position, stamp.Size, stamp.Depth);
+            else SnowBrush.Crater(ref field, stamp.Position, stamp.Size, stamp.Depth, stamp.Kind == SnowStampKind.Melt ? 0f : .55f);
         }
     }
 
@@ -176,7 +187,7 @@ namespace AfterTheFire
     public static class BallSize
     {
         /// Powder gets this much smaller when it is rolled into a ball.
-        private const float Density = 3f;
+        private const float Density = 1.6f;
         private const float SphereFactor = 4f / 3f * math.PI;
 
         public static float Radius(float scale) => scale * .5f;
@@ -206,19 +217,54 @@ namespace AfterTheFire
 
     public static class SnowTiles
     {
+        /// Pine cones and logs are fine with every second vertex.
+        private const int Step = 2;
+        private const int Side = SnowField.CellsPerTile / Step + 1;
+
         public static BlobAssetReference<Collider> CreateCollider(in SnowField field, int2 tile)
         {
-            var heights = new NativeArray<float>(SnowMesh.VertexCount, Allocator.Temp);
+            var heights = new NativeArray<float>(Side * Side, Allocator.Temp);
             var corner = tile * SnowField.CellsPerTile;
-            for (var z = 0; z < SnowMesh.Side; z++)
-            for (var x = 0; x < SnowMesh.Side; x++)
-                heights[z * SnowMesh.Side + x] = field.Height[SnowField.Index(corner.x + x, corner.y + z)];
+            for (var z = 0; z < Side; z++)
+            for (var x = 0; x < Side; x++)
+                heights[z * Side + x] = field.Height[SnowField.Index(corner.x + x * Step, corner.y + z * Step)];
 
             var material = Material.Default;
             material.Friction = .5f;
-            return TerrainCollider.Create(heights, new int2(SnowMesh.Side),
-                new float3(SnowField.Spacing, 1f, SnowField.Spacing), TerrainCollider.CollisionMethod.Triangles,
+            return TerrainCollider.Create(heights, new int2(Side),
+                new float3(SnowField.Spacing * Step, 1f, SnowField.Spacing * Step), TerrainCollider.CollisionMethod.Triangles,
                 Layers.Filter(Layers.Terrain), material, true);
+        }
+    }
+
+    /// Lets snow slide until no slope is steeper than snow can hold. Only looks where something has changed.
+    [UpdateInGroup(typeof(FixedStepSimulationSystemGroup))]
+    [UpdateAfter(typeof(SnowDeformSystem))]
+    [UpdateBefore(typeof(SnowColliderSystem))]
+    public partial struct SnowSlideSystem : ISystem
+    {
+        private const int BlocksPerStep = 64;
+
+        [BurstCompile]
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<SnowField>();
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            ref var field = ref SystemAPI.GetSingletonRW<SnowField>().ValueRW;
+            if (field.Restless.IsEmpty) return;
+            state.CompleteDependency();
+
+            using var blocks = field.Restless.ToNativeArray(Allocator.Temp);
+            var count = math.min(blocks.Length, BlocksPerStep);
+            for (var i = 0; i < count; i++) field.Restless.Remove(blocks[i]);
+            for (var i = 0; i < count; i++)
+            {
+                var min = blocks[i] * SnowField.BlockSize;
+                var max = min + SnowField.BlockSize;
+                if (!field.IsLoaded(SnowField.World(min)) || !field.IsLoaded(SnowField.World(max))) continue;
+                if (SnowBrush.Settle(ref field, blocks[i])) field.Disturb(min, max);
+            }
         }
     }
 

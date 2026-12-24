@@ -397,7 +397,7 @@ public class Journal : MonoBehaviour
                    "Roll in fresh snow and the ball grows. Lay it down and it stays: walls, ramps, towers. Packed tracks are fast.";
         var right = Heading("What I can do") +
                     Skill(true, "Roll", "{move}, and {fast} to go faster") + Skill(true, "Jump", "{jump}, longer for higher") +
-                    Skill(true, "Lay snow", "Hold {build}. The ball shrinks and the snow piles up") +
+                    Skill(true, "Dig", "Hold {dig} (or C)") + Skill(true, "Lay snow", "Hold {build} (or right click)") +
                     Skill(true, "Stand up, roll up, talk", "{use}") + Skill(true, "Plant a pine cone", "{throw} on grass, standing up") +
                     Skill(story.CanDive, "Dive", "Jump, then {use} in the air. Digs deep") +
                     Skill(story.CanThrow, "Throw snow", "{throw} as a ball");

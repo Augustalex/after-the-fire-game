@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: c58b599f9e2cd40829ec3f75454162a7
+guid: 26deed1f52504425c953f0aeeee4cba7
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
@@ -7,13 +7,23 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Gold
-    second: {fileID: 2100000, guid: 8f481b1ce6ae247acb6900d2a0fcc4bf, type: 2}
+      name: Blue
+    second: {fileID: 2100000, guid: 2c54fbc03d8874f1c9c91d9e24d1983b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cream
+    second: {fileID: 2100000, guid: 833e274face1c4c739dc3ef876e04647, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: Red
     second: {fileID: 2100000, guid: 755e1f32cd6684ca08cd1160c04efd27, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Wood
+    second: {fileID: 2100000, guid: 0550d636a7102429c9448af7e2df9d85, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

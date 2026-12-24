@@ -1,5 +1,6 @@
 """Props for the story. Run from the project root:
 Blender -b --factory-startup -P Art/story_props.py
+Set ONLY=Sled,PotLid to write just those models.
 Chunky shapes with few sides and flat colours, like the rest of the game. Every material name matches a material in
 Assets/Story/Materials."""
 import bpy, bmesh, math, os, random
@@ -88,9 +89,10 @@ class Model:
         bpy.ops.object.select_all(action='DESELECT')
         thing.select_set(True)
         bpy.context.view_layer.objects.active = thing
-        bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, self.name + '.fbx'), use_selection=True,
-                                 apply_scale_options='FBX_SCALE_ALL', axis_forward='-Z', axis_up='Y',
-                                 bake_space_transform=True, mesh_smooth_type='FACE', bake_anim=False)
+        if self.name in os.environ.get('ONLY', self.name).split(','):
+            bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, self.name + '.fbx'), use_selection=True,
+                                     apply_scale_options='FBX_SCALE_ALL', axis_forward='-Z', axis_up='Y',
+                                     bake_space_transform=True, mesh_smooth_type='FACE', bake_anim=False)
         return thing
 
 
@@ -179,15 +181,6 @@ def lens():
     m = Model('Lens')
     m.cone('Gold', .55, .55, .16, (0, .08, .55), (math.pi / 2, 0, 0), sides=10)
     m.cone('Ice', .43, .43, .22, (0, .11, .55), (math.pi / 2, 0, 0), sides=10)
-    return m
-
-
-def post():
-    """Shows how high the snow should get: the red band."""
-    m = Model('Post')
-    m.rod('WoodLight', (0, 0, -3), (0, 0, .35), .07)
-    m.cone('Red', .13, .13, .22, (0, 0, -.11), sides=6)
-    m.box('Gold', (.6, .03, .26), (.34, 0, .2))
     return m
 
 
@@ -410,12 +403,52 @@ def sign():
     return m
 
 
+def sled():
+    """Loaded with planks and the sails of the mill. Points along -y."""
+    m = Model('Sled')
+    for x in (-.55, .55):
+        m.rod('Wood', (x, 1.3, .09), (x, -1.2, .09), .09)
+        m.rod('Wood', (x, -1.2, .09), (x, -1.7, .55), .09)
+        for y in (.9, -.8):
+            m.rod('Wood', (x, y, .1), (x * .9, y, .5), .07)
+    m.rod('Red', (-.62, -1.7, .55), (.62, -1.7, .55), .08)
+    m.box('Red', (1.3, 2.4, .1), (0, .05, .52))
+    for i in range(6):
+        m.box('WoodLight' if i % 2 else 'Wood', (.32, 2.6, .12), ((i % 3 - 1) * .36, .1, .64 + i // 3 * .14), (0, 0, .04 * (i % 3 - 1)))
+    m.box('Cream', (.5, 1.9, .06), (-.22, .05, .9), (.02, 0, .12))
+    m.box('Cream', (.5, 1.9, .06), (.2, .1, .96), (-.02, 0, -.16))
+    for y in (-.55, .7):
+        m.box('Blue', (1.2, .07, .56), (0, y, .74))
+    return m
+
+
+def pot_lid():
+    m = Model('PotLid')
+    m.cone('Dark', .62, .58, .08, sides=10)
+    m.cone('Stone', .56, .14, .2, (0, 0, .07), sides=10)
+    m.ball('WoodLight', .13, (0, 0, .34))
+    return m
+
+
+def lid_tree():
+    """A dead pine with one long branch along -y."""
+    m = Model('LidTree')
+    m.cone('Wood', .5, .16, 10.2, (0, 0, -.8), (.03, .02, 0), sides=7)
+    m.cone('Wood', .75, .4, .9, (0, 0, -.6), sides=6, jitter=.05)
+    m.rod('Wood', (0, -.1, 7.9), (0, -1.3, 8.5), .15, 5, .11)
+    m.rod('Wood', (0, -1.3, 8.5), (0, -2.35, 8.2), .11, 5, .05)
+    m.rod('Cream', (0, -2.1, 8.25), (0, -2.1, 7.75), .025, 4)
+    for z, a, length in ((3.4, 1.9, .8), (4.9, -.6, 1), (6.1, 3.4, .9), (7.2, 1.2, .8), (8.8, 2.6, .5)):
+        m.rod('Wood', (0, 0, z), (math.cos(a) * length, math.sin(a) * length, z + .35), .09, 4, .03)
+    return m
+
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 os.makedirs(OUT, exist_ok=True)
 models = [m if isinstance(m, bpy.types.Object) else m.save() for m in (
     f() for f in (hearth, flame, ember, toolbox, ladle, lambda: rocket('Rocket', False),
-                  lambda: rocket('BurntRocket', True), lens, post, gate, windmill, snowman, easel, sculpture, workbench, woodpile,
-                  house, observatory, garland, target, ring, dot, letter, flower, sign,
+                  lambda: rocket('BurntRocket', True), lens, gate, windmill, snowman, easel, sculpture, workbench, woodpile,
+                  house, observatory, garland, target, ring, dot, letter, flower, sign, sled, pot_lid, lid_tree,
                   lambda: blossom('BlossomRed', 'Red', 'Gold', 5, 1), lambda: blossom('BlossomGold', 'Gold', 'Orange', 6, 2),
                   lambda: blossom('BlossomCream', 'Cream', 'Gold', 6, 3)))]
 

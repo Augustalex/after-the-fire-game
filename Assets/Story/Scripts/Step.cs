@@ -165,18 +165,25 @@ public class PlantTrees : Step
     private readonly global::Island _island;
     public global::Island Island => _island;
 
+    private readonly string _plant;
+
     public PlantTrees(global::Island island, string title)
     {
         _island = island;
-        Title = title;
+        Title = _plant = title;
     }
 
+    private static bool HasCones => GameWorld.GetPlayer<AfterTheFire.Inventory>().PineCones > 0;
     public override string Progress => $"{Mathf.Min(_island.State.TreesPlanted, _island.State.TreesNeeded)}/{_island.State.TreesNeeded}";
-    public override Vector3? Target => GameWorld.GetPlayer<AfterTheFire.Inventory>().PineCones > 0
-        ? _island.npc.transform.position + Vector3.up * 2.5f
-        : null;
+    public override Vector3? Target =>
+        HasCones ? _island.npc.transform.position + Vector3.up * 2.5f : GreenTrees.NearestCone(Player);
 
-    public override bool Update() => _island.State.State == IslandState.LushGreens;
+    public override bool Update()
+    {
+        // Says how to get cones as long as there are none, and what to do with them once there are.
+        Title = HasCones ? _plant + ". Stand up on the grass and press {throw}" : "Get pine cones: run a big ball into a green tree";
+        return _island.State.State == IslandState.LushGreens;
+    }
 }
 
 /// Collect logs and carry them somewhere.
@@ -294,6 +301,7 @@ public class Douse : Step
 public class DigUp : Step
 {
     private const float Reach = .3f;
+    private const float Beside = .7f;
 
     public readonly Vector3 Spot;
     public readonly float Depth;
@@ -333,72 +341,314 @@ public class DigUp : Step
             return _found > 1.6f;
         }
 
-        if (FlatDistance(Player, Spot) > 6f || SnowAt(Spot) is not { } snow || snow > _bottom + Reach) return false;
+        if (FlatDistance(Player, Spot) > 6f || Lowest() > _bottom + Reach) return false;
         _found = .01f;
+        Chime(1.2f);
+        SfxManager.Instance.PlaySfx("success", .3f);
+        return false;
+    }
+
+    /// A hole right next to it will do.
+    private float Lowest()
+    {
+        var lowest = SnowAt(Spot) ?? float.MaxValue;
+        for (var i = 0; i < 8; i++)
+            lowest = Mathf.Min(lowest, SnowAt(Spot + Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward * Beside) ?? float.MaxValue);
+        return lowest;
+    }
+}
+
+/// Something hangs too high to jump for. Snow makes the ground higher.
+public class Reach : Step
+{
+    private const float Near = .7f;
+
+    public readonly Vector3 Place;
+    private readonly string _model;
+    private GameObject _thing;
+    private float _got;
+
+    public Reach(string title, string model, Vector3 place)
+    {
+        Title = title;
+        _model = model;
+        Place = place;
+    }
+
+    public override Vector3? Target => Place + Vector3.up * .8f;
+    public override void Begin() => _thing = Own(Props.Add(_model, Place, 0f, 1.2f));
+
+    public override bool Update()
+    {
+        if (_got > 0f)
+        {
+            _got += Time.deltaTime;
+            _thing.transform.SetPositionAndRotation(
+                Vector3.Lerp(_thing.transform.position, Player + Vector3.up * (Radius + 1.3f), Time.deltaTime * 6f),
+                Quaternion.Euler(0f, Time.time * 200f, 0f));
+            return _got > 1.6f;
+        }
+
+        // Swings a little, so that it can be seen.
+        _thing.transform.rotation = Quaternion.Euler(Mathf.Sin(Time.time * 1.7f) * 9f, 20f, Mathf.Cos(Time.time * 1.3f) * 9f);
+        if (!IsBall || (Player - Place).magnitude > Radius + Near) return false;
+        _got = .01f;
         Chime(1.2f);
         SfxManager.Instance.PlaySfx("success", .3f);
         return false;
     }
 }
 
-/// Snow has to reach the red band on every post. How it gets there is up to the player.
-public class BuildUp : Step
+/// A hole across a road has to be filled with snow, up to the edge and as wide as a sled.
+public class FillHole : Step
 {
-    private const float Near = .9f;
+    private const float Reach = 2.9f;
+    private const float Depth = 1.9f;
+    private const float HalfRoad = .8f;
+    private const float Tolerance = .4f;
 
-    public readonly Vector3[] Tops;
-    private readonly GameObject[] _posts;
-    private readonly bool[] _reached;
+    /// A few bumps are fine for a sled.
+    private const float Enough = .9f;
 
-    public BuildUp(string title, float height, params Vector2[] spots)
+    public readonly Vector3 Middle;
+    public readonly Vector3 Along;
+    private readonly List<Vector3> _road = new();
+    private float[] _before;
+    private float _filled;
+
+    /// `along` is the way the road goes.
+    public FillHole(string title, Vector2 middle, Vector2 along)
     {
         Title = title;
-        Tops = spots.Select(spot => Story.NaturalGround(spot.x, spot.y) + Vector3.up * height).ToArray();
-        _posts = new GameObject[Tops.Length];
-        _reached = new bool[Tops.Length];
+        Middle = Story.NaturalGround(middle.x, middle.y);
+        Along = new Vector3(along.x, 0f, along.y).normalized;
     }
 
-    /// Posts in a circle, for walls that shelter something.
-    public static Vector2[] Ring(float x, float z, float radius, int count, float from = 0f, float to = 360f) =>
-        Enumerable.Range(0, count).Select(i =>
-        {
-            var angle = math.radians(math.lerp(from, to, to - from >= 360f ? (float) i / count : i / (count - 1f)));
-            return new Vector2(x + math.sin(angle) * radius, z + math.cos(angle) * radius);
-        }).ToArray();
+    public override string Progress => $"{(int) (Mathf.Min(1f, _filled / Enough) * 100f)}%";
+    public override Vector3? Target => Middle + Vector3.up * 1.5f;
 
-    public override string Progress => $"{_reached.Count(r => r)}/{Tops.Length}";
-
-    public bool IsReached(int post) => _reached[post];
-
-    public override Vector3? Target => Enumerable.Range(0, Tops.Length).Where(i => !_reached[i])
-        .OrderBy(i => (Tops[i] - Player).sqrMagnitude).Select(i => (Vector3?) Tops[i] + Vector3.up).FirstOrDefault();
+    private Vector3 Across => Vector3.Cross(Vector3.up, Along);
 
     public override void Begin()
     {
-        for (var i = 0; i < Tops.Length; i++) _posts[i] = Own(Props.Add("Post", Tops[i], i * 40f));
+        for (var along = -Reach; along <= Reach; along += .65f)
+        for (var across = -HalfRoad; across <= HalfRoad; across += HalfRoad)
+        {
+            var spot = Middle + Along * along + Across * across;
+            _road.Add(Story.NaturalGround(spot.x, spot.z));
+        }
+
+        foreach (var side in new[] {-1f, 1f})
+            Own(Props.Add("DigSpot", Middle + Along * (Reach + .8f) + Across * side * (HalfRoad + .9f)));
+    }
+
+    private void Melt() => GameWorld.Entities.GetBuffer<SnowStamp>(GameWorld.Player).Add(new SnowStamp
+        {Kind = SnowStampKind.Melt, Position = new float2(Middle.x, Middle.z), Size = Reach, Depth = Depth});
+
+    private bool _melted;
+
+    public override bool Update()
+    {
+        if (!_road.All(spot => SnowAt(spot) != null)) return false;
+        if (!_melted)
+        {
+            // A saved game remembers the hole, and what has been filled in.
+            _melted = true;
+            if (SnowAt(Middle) > Middle.y - Tolerance) Melt();
+            return false;
+        }
+
+        // The hole is there after the next step of the simulation.
+        if (_before == null && SnowAt(Middle) > Middle.y - Tolerance) return false;
+        if (_before == null)
+        {
+            // Only what is missing counts.
+            _road.RemoveAll(spot => SnowAt(spot) > spot.y - Tolerance);
+            _before = _road.Select(spot => SnowAt(spot)!.Value).ToArray();
+            if (_road.Count == 0) return true;
+        }
+
+        _filled = _road.Select((spot, i) => Mathf.InverseLerp(_before[i], spot.y - Tolerance, SnowAt(spot)!.Value)).Average();
+        return _filled >= Enough;
+    }
+}
+
+/// The wind blows from one side. Snow in its way stops it, wherever and however it is piled up.
+public class Shelter : Step
+{
+    private const int Gusts = 9;
+    private const float Spread = 50f;
+    private const float Nearest = 1.6f;
+    private const float Farthest = 11f;
+    private const float Speed = 15f;
+    private const float Pause = .04f;
+    private const float Enough = .85f;
+
+    public readonly Vector3 Spot;
+    private readonly float _height;
+    private readonly float?[] _stoppedAt = new float?[Gusts];
+    private ParticleSystem _wind;
+    private float _from;
+    private float _next;
+
+    /// `height` is how far above the snow the shelter has to reach.
+    public Shelter(string title, Vector3 spot, float height)
+    {
+        Title = title;
+        Spot = spot;
+        _height = height;
+    }
+
+    public override string Progress => $"{(int) (Mathf.Min(1f, Stopped / Enough) * 100f)}%";
+    private float Stopped => _stoppedAt.Count(gust => gust != null) / (float) Gusts;
+
+    /// Towards where gust number `i` comes from.
+    public Vector3 Way(int i) => Quaternion.Euler(0f, _from + Mathf.Lerp(-Spread, Spread, i / (Gusts - 1f)), 0f) * Vector3.forward;
+    public bool IsStopped(int i) => _stoppedAt[i] != null;
+
+    public override Vector3? Target
+    {
+        get
+        {
+            var open = Enumerable.Range(0, Gusts).Where(i => !IsStopped(i)).ToArray();
+            return open.Length == 0 ? null : Spot + Way(open[open.Length / 2]) * 4f + Vector3.up * 2f;
+        }
+    }
+
+    public override void Begin()
+    {
+        // From the side that lies most open.
+        var best = float.MaxValue;
+        for (var from = 0f; from < 360f; from += 30f)
+        {
+            var sheltered = 0f;
+            for (var i = 0; i < Gusts; i++)
+            for (var distance = Nearest; distance < Farthest; distance += 1f)
+            {
+                var spot = Spot + Quaternion.Euler(0f, from + Mathf.Lerp(-Spread, Spread, i / (Gusts - 1f)), 0f) * Vector3.forward * distance;
+                sheltered += Mathf.Max(0f, Story.NaturalGround(spot.x, spot.z).y - Spot.y);
+            }
+
+            if (sheltered >= best) continue;
+            best = sheltered;
+            _from = from;
+        }
     }
 
     public override bool Update()
     {
-        for (var i = 0; i < Tops.Length; i++)
+        for (var i = 0; i < Gusts; i++) _stoppedAt[i] = Stop(i);
+        Blow();
+        return Stopped >= Enough;
+    }
+
+    /// How far from the spot the snow stops a gust, coming from outside.
+    private float? Stop(int gust)
+    {
+        for (var distance = Farthest; distance > Nearest; distance -= .25f)
+            if (SnowAt(Spot + Way(gust) * distance) > Spot.y + _height)
+                return distance;
+        return null;
+    }
+
+    /// Every streak flies until it hits snow, so it shows where the wind still gets through.
+    private void Blow()
+    {
+        _wind ??= CreateWind();
+        for (_next -= Time.deltaTime; _next < 0f; _next += Pause)
         {
-            if (_reached[i] || Highest(Tops[i]) < Tops[i].y - .2f) continue;
-            _reached[i] = true;
-            _posts[i].AddComponent<Spinning>().degrees = new Vector3(0f, 160f, 0f);
-            Chime(.8f + .12f * _reached.Count(r => r));
+            var gust = UnityEngine.Random.Range(0, Gusts);
+            var start = Farthest + 5f;
+            var spot = Spot + Way(gust) * start + Vector3.up * UnityEngine.Random.Range(.3f, _height + .3f);
+            spot.y = Mathf.Max(spot.y, (SnowAt(spot) ?? 0f) + .3f);
+            _wind.Emit(new ParticleSystem.EmitParams
+            {
+                position = spot, velocity = -Way(gust) * Speed, startLifetime = (start - (_stoppedAt[gust] ?? -3f)) / Speed
+            }, 1);
+        }
+    }
+
+    private ParticleSystem CreateWind()
+    {
+        var wind = Own(new GameObject("Wind")).AddComponent<ParticleSystem>();
+        var emission = wind.emission;
+        emission.enabled = false;
+        var main = wind.main;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startSize = .13f;
+        main.startColor = new Color(1f, 1f, 1f, .7f);
+        var look = wind.GetComponent<ParticleSystemRenderer>();
+        look.sharedMaterial = Story.Instance.assets.smoke;
+        look.renderMode = ParticleSystemRenderMode.Stretch;
+        look.velocityScale = .16f;
+        look.lengthScale = 1f;
+        return wind;
+    }
+}
+
+/// Pile up a hill somewhere around a spot. Only the height of the top counts.
+public class BuildHill : Step
+{
+    private const float Radius = 7f;
+
+    public readonly Vector3 Spot;
+    public readonly float Height;
+    private float _top;
+
+    public BuildHill(string title, Vector2 spot, float height)
+    {
+        Title = title;
+        Spot = Story.NaturalGround(spot.x, spot.y);
+        Height = height;
+    }
+
+    public override string Progress => $"{Mathf.Clamp(_top, 0f, Height):0.0}/{Height:0.0} m";
+    public override Vector3? Target => Spot + Vector3.up * (Height + 1f);
+
+    public override void Begin()
+    {
+        // The flag shows how high it has to be.
+        Own(Props.Add("DigSpot", Spot + Vector3.up * (Height - 1.1f)));
+    }
+
+    public override bool Update()
+    {
+        if (FlatDistance(Player, Spot) > 30f) return false;
+        _top = Top(Spot).y - Spot.y;
+        return _top >= Height;
+    }
+
+    /// The highest snow around.
+    public static Vector3 Top(Vector3 spot)
+    {
+        var top = spot;
+        for (var x = -Radius; x <= Radius; x += .5f)
+        for (var z = -Radius; z <= Radius; z += .5f)
+        {
+            var place = spot + new Vector3(x, 0f, z);
+            if (x * x + z * z <= Radius * Radius && SnowAt(place) is { } height && height > top.y)
+                top = new Vector3(place.x, height, place.z);
         }
 
-        return _reached.All(r => r);
+        return top;
+    }
+}
+
+/// Pine cones only fall when a big ball runs into a green tree.
+public class ShakeCones : Step
+{
+    private readonly int _amount;
+
+    public ShakeCones(string title, int amount)
+    {
+        Title = title;
+        _amount = amount;
     }
 
-    private static float Highest(Vector3 post)
-    {
-        var best = float.MinValue;
-        for (var x = -Near; x <= Near; x += Near)
-        for (var z = -Near; z <= Near; z += Near)
-            best = Mathf.Max(best, SnowAt(post + new Vector3(x, 0f, z)) ?? float.MinValue);
-        return best;
-    }
+    public override string Progress => $"{Mathf.Min(Cones, _amount)}/{_amount}";
+    public override Vector3? Target => GreenTrees.NearestCone(Player);
+    public override bool Update() => Cones >= _amount;
+    private static int Cones => GameWorld.GetPlayer<AfterTheFire.Inventory>().PineCones;
 }
 
 /// Draw something by rolling through the snow.

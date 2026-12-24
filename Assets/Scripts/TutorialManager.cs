@@ -2,8 +2,6 @@ using Core;
 
 public class TutorialManager : MonoSingleton<TutorialManager>
 {
-    private int _hitTree = 0;
-    private const int MaxHitTree = 2;
     private bool _approachedNpc;
     private bool _pickedUpPineCone;
     private bool _collectedLogs;
@@ -11,27 +9,20 @@ public class TutorialManager : MonoSingleton<TutorialManager>
     private bool _noMorePineCones;
     private bool _jumpedHighUp;
 
+    /// Says what was missing, every time.
     public void HitTree()
     {
-        if (_hitTree >= MaxHitTree || _shookTree) return;
-        
-        if (_hitTree == 0)
-        {
-            UIManager.Instance.ShowTemporarySubtitle("Didn't hit it hard enough");
-        }
-        else if (_hitTree == 1)
-        {
-            UIManager.Instance.ShowTemporarySubtitle("Perhaps not enough snow");
-        }
-        
-        _hitTree += 1;
+        var tooSmall = GameWorld.GetPlayer<AfterTheFire.Ball>().Growth < AfterTheFire.BallCollisionSystem.GrowthToShakeTree;
+        UIManager.Instance.ShowTemporarySubtitle(tooSmall
+            ? "Too light to shake the tree. Roll up a bigger ball"
+            : "Not hard enough. Take a longer run-up");
     }
-    
+
     public void ShookTree()
     {
         if (_shookTree) return;
         _shookTree = true;
-        UIManager.Instance.ShowTemporarySubtitle("The tree dropped a pine cone");
+        UIManager.Instance.ShowTemporarySubtitle("A pine cone fell down! Roll over it to pick it up");
     }
     
     public void AlreadyCollectedPineCone()
@@ -52,7 +43,7 @@ public class TutorialManager : MonoSingleton<TutorialManager>
     {
         if (_pickedUpPineCone) return;
         _pickedUpPineCone = true;
-        UIManager.Instance.ShowTemporarySubtitle("A pine cone! Stand up on burnt ground and press {throw} to plant it");
+        UIManager.Instance.ShowTemporarySubtitle("A pine cone! Stand up on an island that burned and press {throw} to plant it");
     }
 
     public void ApproachedNpc()

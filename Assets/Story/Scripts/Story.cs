@@ -119,13 +119,13 @@ public partial class Story : MonoSingleton<Story>
         Keep(LadleSpot, 18f);
         Keep(WoodSpot, 18f);
         Keep(ToolboxSpot, 20f);
-        Keep(SnowbreakSpot, 26f);
+        Keep(LidSpot, 14f);
+        Keep(HoleSpot, 24f);
         Keep(SunSpot, 34f);
         Keep(SnowmanSpot, 18f);
         Keep(LandingSpot, 20f);
         Keep(HoopSpot, 38f);
         Keep(LensSpot, 20f);
-        Keep(SignalSpot, 22f);
         Keep(HollowSpot, 46f);
         Keep(LaunchSpot, 20f);
         Keep(HomeHearth, 18f);
@@ -139,13 +139,13 @@ public partial class Story : MonoSingleton<Story>
         {
             Goal = "Get ready to help", Friend = Cast.Maj,
             Why = "Fire took every island but ours. Maj says that nobody can help on an empty stomach.",
-            Plan = new[] {FindTheLadle, SaveTheWood, ShelterThePot, GoOutAndHelp}
+            Plan = new[] {FindTheLadle, SaveTheWood, FetchTheLid, GoOutAndHelp}
         });
         _quests.Add(new Quest("carpenter", "The Carpenter", CarpenterChapter())
         {
             Goal = "Help Bo build again", Friend = Cast.Bo,
             Why = "Bo's workshop burned down. He says that he is fine. He isn't.",
-            Plan = new[] {SaveTheTrees, FindTheToolbox, BuildAWorkbench, StopTheWind, PlantAForest}
+            Plan = new[] {SaveTheTrees, FindTheToolbox, BuildAWorkbench, MendTheTrack, PlantAForest}
         });
         _quests.Add(new Quest("gallery", "The Gallery", GalleryChapter())
         {
@@ -169,7 +169,7 @@ public partial class Story : MonoSingleton<Story>
         {
             Goal = "Ask Ture what he saw", Friend = Cast.Ture,
             Why = "Ture's telescope sees everything. It must have seen how the fire began.",
-            Plan = new[] {SaveTheTrees, FindTheLens, BuildABeacon, SeeTheTruth, PlantAForest}
+            Plan = new[] {SaveTheTrees, FindTheLens, SeeTheTruth, PlantAForest}
         });
         _quests.Add(new Quest("stew", "Maj's Stew", StewChapter())
         {
@@ -371,8 +371,8 @@ public partial class Story : MonoSingleton<Story>
         ref var settings = ref query.GetSingletonRW<BallSettings>().ValueRW;
         settings.CanSlam |= skill == Skill.Dive;
         settings.CanThrow |= skill == Skill.Throw;
-        if (skill == Skill.BigBall) settings.MaxScale = math.max(settings.MaxScale, 2.5f);
-        if (skill == Skill.GiantBall) settings.MaxScale = math.max(settings.MaxScale, 3f);
+        if (skill == Skill.BigBall) settings.MaxScale = math.max(settings.MaxScale, 2.8f);
+        if (skill == Skill.GiantBall) settings.MaxScale = math.max(settings.MaxScale, 3.4f);
         if (Restoring || !isNew) return;
 
         SfxManager.Instance.PlaySfx("success", .4f);

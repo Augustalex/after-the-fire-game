@@ -7,17 +7,19 @@ namespace DeformationSnow
     public class PlayerData : ScriptableObject
     {
         [Header("Rolling")]
-        public float rollSpeed = 10f;
-        public float sprintSpeed = 15.5f;
+        public float rollSpeed = 12.5f;
+        public float sprintSpeed = 18.5f;
         [Tooltip("While laying snow.")]
-        public float buildSpeed = 5f;
-        public float acceleration = 26f;
+        public float buildSpeed = 6f;
+        [Tooltip("While digging.")]
+        public float digSpeed = 7.5f;
+        public float acceleration = 55f;
         [Tooltip("Used when turning and reversing.")]
-        public float turnAcceleration = 48f;
-        public float braking = 15f;
+        public float turnAcceleration = 110f;
+        public float braking = 26f;
 
         [Header("In the air")]
-        public float airAcceleration = 16f;
+        public float airAcceleration = 32f;
         [Tooltip("While rising with the jump button held.")]
         public float riseGravity = 30f;
         public float fallGravity = 46f;
@@ -36,6 +38,6 @@ namespace DeformationSnow
 
         [Header("Size")]
         [Tooltip("Diameter of a full ball before anyone has taught the player to go bigger.")]
-        public float maxScale = 2f;
+        public float maxScale = 2.2f;
     }
 }

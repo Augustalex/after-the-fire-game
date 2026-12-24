@@ -22,10 +22,10 @@ namespace AfterTheFire
     {
         private const float HardHitSpeed = 6f;
         private const float IceCrackSpeed = 15f;
-        private const float HarvestSeconds = 60f * 10f;
+        public const float HarvestSeconds = 60f * 10f;
 
         /// A tree only drops its cone when a big ball hits it at speed.
-        private const float GrowthToShakeTree = .6f;
+        public const float GrowthToShakeTree = .5f;
         private const float SpeedToShakeTree = 5f;
 
         [BurstCompile]

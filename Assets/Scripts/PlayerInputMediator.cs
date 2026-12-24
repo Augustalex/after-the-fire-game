@@ -44,11 +44,12 @@ public class PlayerInputMediator : MonoBehaviour
         input.Release = force > ReleaseDeadZone ? force : 0f;
     });
 
+    public void OnDig(InputValue value) => Change((ref PlayerInput input) => input.Dig = value.isPressed);
+
     public void OnSwitchMode(InputValue value) =>
         Change((ref PlayerInput input) => input.SwitchModePressed |= value.isPressed);
 
     public void OnUse(InputValue value) => Change((ref PlayerInput input) => input.UsePressed |= value.isPressed);
-
 
     public void OnGameMenu(InputValue value) => Story.Instance.Journal.Toggle();
 

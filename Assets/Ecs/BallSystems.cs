@@ -17,6 +17,10 @@ namespace AfterTheFire
         public const uint Terrain = 1u << 8;
         public const uint Ice = 1u << 9;
         public const uint Player = 1u << 10;
+
+        /// Houses and the like, which the camera stays out of.
+        public const int BuildingNumber = 11;
+        public const uint Building = 1u << BuildingNumber;
         public const uint Ground = Island | Terrain | Ice;
 
         /// Trees ignore items and terrain.
@@ -117,7 +121,7 @@ namespace AfterTheFire
 
         private static void TouchSnow(ref Ground g, in SnowField field, float3 position, float radius)
         {
-            field.Fit(position.xz, math.max(.5f, radius * .85f), out var height, out var normal);
+            field.Fit(position.xz, math.max(.4f, radius * .85f), SnowBrush.Sink(radius), out var height, out var normal);
             g.Gap = (position.y - height) * normal.y - radius;
             g.Normal = normal;
             g.Type = GroundType.Snow;
@@ -132,7 +136,7 @@ namespace AfterTheFire
             const float margin = .04f;
             const float reach = .5f;
             if (!physics.SphereCast(position + math.up() * margin, radius * .92f, math.down(), reach + margin,
-                    out var hit, Layers.Query(Layers.Island | Layers.Ice | Layers.Default)))
+                    out var hit, Layers.Query(Layers.Island | Layers.Ice | Layers.Default | Layers.Building)))
                 return;
 
             // Tops of trees and signs are no place to stand.
@@ -158,7 +162,10 @@ namespace AfterTheFire
         private const float HighestJump = 90f;
 
         /// How much of the pull of a slope the ball can hold against.
-        private const float ClimbGrip = .85f;
+        private const float ClimbGrip = .9f;
+
+        /// The spines spin this much faster than the ball rolls while it digs, in radians per second.
+        private const float DigSpin = 24f;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -213,9 +220,11 @@ namespace AfterTheFire
                 if (!frozen && ball.StunTime <= 0f) Jump(ref ball, ref ground, ref velocity, events, transform.ValueRO.Position, now, settings);
                 velocity = math.clamp(velocity, -60f, 60f);
 
-                // The ball turns exactly as far as it rolls.
+                // The ball turns exactly as far as it rolls, unless it spins on the spot to dig.
+                if (math.lengthsq(velocity.xz) > 1f) ball.Heading = math.normalize(velocity.xz);
                 var radius = GroundCheckSystem.BallRadius * transform.ValueRO.Scale;
                 var spin = math.cross(ground.Touching ? ground.Normal : math.up(), velocity) / radius;
+                if (ball.Digging) spin += math.cross(math.up(), new float3(ball.Heading.x, 0f, ball.Heading.y)) * DigSpin;
                 velocityRef.ValueRW.Angular = math.rotate(math.conjugate(transform.ValueRO.Rotation), spin);
             }
         }
@@ -232,8 +241,8 @@ namespace AfterTheFire
             if (ground.Type == GroundType.Ice) return new Surface {Traction = .22f, SpeedFactor = 1.1f};
             if (ground.Type != GroundType.Snow) return new Surface {Traction = 1f, SpeedFactor = 1f};
 
-            // The ball packs the snow right in front of it, so look further ahead for an older track.
-            var ahead = math.normalizesafe(velocity.xz) * (transform.Scale + .7f);
+            // The ball packs the snow under it, so look ahead for an older track.
+            var ahead = math.normalizesafe(velocity.xz) * (transform.Scale * .5f + .4f);
             var packed = field.PackedAt(transform.Position.xz + ahead);
             return new Surface {Traction = 1f, SpeedFactor = 1f + .2f * packed};
         }
@@ -253,11 +262,12 @@ namespace AfterTheFire
             velocity += (gravity - normal * math.dot(gravity, normal)) * ((1f - grip) * deltaTime);
 
             var topSpeed = (input.Sprint ? settings.SprintSpeed : settings.RollSpeed) * surface.SpeedFactor *
-                           math.lerp(1f, 1.12f, ball.Growth);
+                           math.lerp(1f, 1.15f, ball.Growth);
 
             // Building takes care: the ball slows down while it lays snow, so ramps get steep enough to use.
             var building = input.Release > 0f && ball.Snow > 0f && ground.Type == GroundType.Snow;
             if (building) topSpeed = settings.BuildSpeed * math.clamp(ball.BuildPace, .25f, 1f);
+            else if (ball.Digging) topSpeed = settings.DigSpeed;
             var wanted = new float3(move.x, 0f, move.y);
             wanted -= normal * math.dot(wanted, normal);
             var strength = math.length(move);
@@ -275,11 +285,11 @@ namespace AfterTheFire
             {
                 var along = math.dot(velocity, wanted) / math.max(.01f, speed * math.length(wanted));
                 acceleration = math.lerp(settings.TurnAcceleration, settings.Acceleration, math.saturate(along)) *
-                               math.lerp(1f, .7f, ball.Growth);
+                               math.lerp(1f, .85f, ball.Growth);
 
                 // Speed gained downhill or from a jump is kept. Steering only turns it.
-                if (along > .3f && speed > topSpeed && !building)
-                    wanted = math.normalize(wanted) * math.max(topSpeed, speed * (1f - .5f * deltaTime));
+                if (along > .3f && speed > topSpeed && !building && !ball.Digging)
+                    wanted = math.normalize(wanted) * math.max(topSpeed, speed * (1f - .6f * deltaTime));
             }
 
             // On top of a growing tower the ball stays where it is.
@@ -288,8 +298,7 @@ namespace AfterTheFire
 
             // Sit on the surface: softly up when pressed into it, down when just above it.
             if (ground.Gap < 0f) velocity += normal * math.min(-ground.Gap * 14f, 7f);
-            else velocity -= normal * math.min(ground.Gap / deltaTime * .5f, 4f);
-
+            else velocity -= normal * math.min(ground.Gap / deltaTime * .5f, 6f);
         }
 
         private static void Fly(ref float3 velocity, in Ball ball, in PlayerInput input, float2 move, float deltaTime,

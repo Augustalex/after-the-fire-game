@@ -139,6 +139,19 @@ public partial class Story
 
     private void EndTalk() => EndLook();
 
+    /// Puts the player somewhere else during a cut, out of the way of what is about to happen.
+    private static void StepAside(float x, float z)
+    {
+        var spot = Props.Ground(x, z);
+        var place = GameWorld.GetPlayer<LocalTransform>();
+        place.Position = spot + Vector3.up * (place.Scale * .5f + .1f);
+        GameWorld.SetPlayer(place);
+        GameWorld.SetPlayer(new PhysicsVelocity());
+        var hog = GameWorld.GetPlayer<Hog>();
+        hog.Position = spot + Vector3.up * .1f;
+        GameWorld.SetPlayer(hog);
+    }
+
     /// Trees, pots and the like that could stand in the way.
     private static List<Bounds> ThingsAround(Vector3 middle, Transform who)
     {
@@ -164,7 +177,7 @@ public partial class Story
         using var query = GameWorld.Entities.CreateEntityQuery(typeof(PhysicsWorldSingleton));
         GameWorld.Entities.CompleteAllTrackedJobs();
         var physics = query.GetSingleton<PhysicsWorldSingleton>();
-        return physics.SphereCast(from, .4f, direction, distance, out var hit, Layers.Query(Layers.Island | Layers.Terrain))
+        return physics.SphereCast(from, .4f, direction, distance, out var hit, Layers.Query(Layers.Island | Layers.Terrain | Layers.Building))
             ? Mathf.Max(1.5f, hit.Fraction * distance)
             : distance;
     }

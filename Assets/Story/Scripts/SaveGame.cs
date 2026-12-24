@@ -14,7 +14,7 @@ using UnityEngine;
 [Serializable]
 public class SaveGame
 {
-    private const int CurrentVersion = 2;
+    private const int CurrentVersion = 3;
 
     [Serializable]
     public class QuestState
@@ -82,6 +82,7 @@ public class SaveGame
         try
         {
             var saved = JsonUtility.FromJson<SaveGame>(File.ReadAllText(StoryPath));
+            if (saved is {version: 2}) saved.UpgradeFrom2();
             if (saved is {version: CurrentVersion}) Loaded = saved;
             else Debug.LogWarning("The saved game is from another version, so a new game starts.");
         }
@@ -89,6 +90,21 @@ public class SaveGame
         {
             Debug.LogWarning($"The saved game can't be read, so a new game starts. {problem.Message}");
         }
+    }
+
+    /// Some quests have got other steps since version 2.
+    private void UpgradeFrom2()
+    {
+        version = 3;
+        foreach (var quest in quests)
+            quest.finished = quest.id switch
+            {
+                "carpenter" when quest.finished >= 12 => quest.finished + 2,
+                "carpenter" when quest.finished >= 10 => quest.finished + 1,
+                "mountain" when quest.finished >= 8 => quest.finished - 2,
+                "mountain" when quest.finished >= 6 => 6,
+                _ => quest.finished
+            };
     }
 
     public static void RestoreSnow(WorldStreamingSystem world)
@@ -102,8 +118,8 @@ public class SaveGame
             for (var i = 0; i < tiles; i++)
             {
                 var tile = new int2(reader.ReadInt32(), reader.ReadInt32());
-                var track = new float[reader.ReadInt32()];
-                for (var k = 0; k < track.Length; k++) track[k] = math.f16tof32(reader.ReadUInt16());
+                var track = new ushort[reader.ReadInt32()];
+                for (var k = 0; k < track.Length; k++) track[k] = reader.ReadUInt16();
                 world.RestoreTrack(tile, track);
             }
         }
@@ -173,7 +189,7 @@ public class SaveGame
         };
         var json = JsonUtility.ToJson(save);
         var world = World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<WorldStreamingSystem>();
-        var tracks = new Dictionary<int2, float[]>(world.CollectTracks());
+        var tracks = new Dictionary<int2, ushort[]>(world.CollectTracks());
 
         // Paths come from Unity, which only answers on the main thread.
         var (storyPath, snowPath) = (StoryPath, SnowPath);
@@ -211,7 +227,7 @@ public class SaveGame
             : DeadTreeState.Felled).ToArray()
     };
 
-    private static void WriteSnow(Stream file, Dictionary<int2, float[]> tracks)
+    private static void WriteSnow(Stream file, Dictionary<int2, ushort[]> tracks)
     {
         using var writer = new BinaryWriter(new GZipStream(file, System.IO.Compression.CompressionLevel.Fastest));
         writer.Write(tracks.Count);
@@ -220,7 +236,7 @@ public class SaveGame
             writer.Write(tile.x);
             writer.Write(tile.y);
             writer.Write(track.Length);
-            foreach (var value in track) writer.Write((ushort) math.f32tof16(value));
+            foreach (var value in track) writer.Write(value);
         }
     }
 

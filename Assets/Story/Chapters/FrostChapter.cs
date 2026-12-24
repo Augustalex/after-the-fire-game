@@ -60,9 +60,10 @@ public partial class Story
             "Ember: That was YOU? It was the prettiest thing I ever saw. I wanted to see it closer.",
             "Ember: Then I fell. I hugged a tree to get warm, and it screamed. They all did. I didn't mean to.",
             "Kotte: I know. I didn't mean to either.",
-            "Ember: The wind is so sharp. I think... I'm going out.").For(KeepItWarm);
+            "Ember: The wind goes right through me. I think... I'm going out.",
+            "Kotte: No you're not! It only blows from one side. I'll put something in its way.").For(KeepItWarm);
 
-        yield return new BuildUp("Build a wall of snow around Ember", 1.3f, BuildUp.Ring(HollowSpot.x, HollowSpot.y, 5f, 5)).For(KeepItWarm);
+        yield return new Shelter("Stop the wind with snow, before it blows Ember out", hollow, 1.3f).For(KeepItWarm);
         yield return new Scene(
             "Ember: Oh! It's quiet in here. It's almost warm. But it's SNOW.",
             "Kotte: Snow is whatever you build with it.",
@@ -119,8 +120,9 @@ public partial class Story
             "Maj: And?",
             "Kotte: Tuva said it was the best shot in history. Bo gave me a hammer. I start on Monday.",
             "Maj: Ha! Then there's only one thing left. That little star has a sky to get back to.",
-            "Maj: And I happen to have one rocket left. But THIS time we do it properly. With a wall around it.").For(SendItBack);
-        yield return new BuildUp("Build a snow wall around the launch pad", 1.3f, BuildUp.Ring(LaunchSpot.x, LaunchSpot.y, 5.5f, 5)).For(SendItBack);
+            "Maj: And I happen to have one rocket left. But THIS time we do it properly.",
+            "Maj: From high up, clear of the trees and everything else that burns. Build me a hill, Kotte. A tall one.").For(SendItBack);
+        yield return new BuildHill("Build a hill of snow for the rocket, as high as the flag", LaunchSpot, 3.5f).For(SendItBack);
 
         yield return new Scene(TheLastFirework);
         Ember.Leave();
@@ -169,7 +171,9 @@ public partial class Story
 
     private IEnumerator TheLastFirework()
     {
-        var pad = NaturalGround(LaunchSpot.x, LaunchSpot.y);
+        // From the top of whatever the player has built.
+        var pad = BuildHill.Top(NaturalGround(LaunchSpot.x, LaunchSpot.y));
+        StepAside(pad.x + 5f, pad.z - 1f);
         var rocket = Props.Add("Rocket", pad + Vector3.up * .5f, 0f, 1.5f);
         Ember.Appear(pad + Vector3.up * 4f);
         Look(pad + new Vector3(-9f, 2.5f, -11f), pad + Vector3.up * 3f, .05f);

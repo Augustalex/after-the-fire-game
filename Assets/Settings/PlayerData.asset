@@ -12,13 +12,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 471bf4f3745146a981d0d9ebddf30742, type: 3}
   m_Name: PlayerData
   m_EditorClassIdentifier: 
-  rollSpeed: 10
-  sprintSpeed: 15.5
-  buildSpeed: 5
-  acceleration: 26
-  turnAcceleration: 48
-  braking: 15
-  airAcceleration: 16
+  rollSpeed: 12.5
+  sprintSpeed: 18.5
+  buildSpeed: 6
+  digSpeed: 7.5
+  acceleration: 55
+  turnAcceleration: 110
+  braking: 26
+  airAcceleration: 32
   riseGravity: 30
   fallGravity: 46
   jumpHeight: 4.5
@@ -28,4 +29,4 @@ MonoBehaviour:
   slamSpeed: 38
   hitStunTime: 0.22
   hitBounce: 0.55
-  maxScale: 2
+  maxScale: 2.2

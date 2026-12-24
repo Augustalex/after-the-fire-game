@@ -17,13 +17,15 @@ public class PlayerBallEffects : MonoBehaviour
         if (!GameWorld.IsAlive) return;
 
         var releasing = GameWorld.GetPlayer<PlayerInput>().Release > 0f;
+        var digging = GameWorld.GetPlayer<Ball>().Digging;
         var onSnow = GameWorld.GetPlayer<Ground>().IsOn(GroundType.Snow);
         var showTrail = onSnow || releasing && GameWorld.GetPlayer<Ball>().Growth > .01f;
         var speed = math.length(GameWorld.GetPlayer<PhysicsVelocity>().Linear);
 
         var trail = snowParticles.emission;
         trail.enabled = showTrail;
-        trail.rateOverTime = !showTrail ? 0f : releasing ? 1000f : speed < 10f ? 0f : speed * 30f;
+        trail.rateOverTime = !showTrail ? 0f : releasing ? 700f : digging ? 400f : speed < 10f ? 0f : speed * 30f;
+        if (digging) speed = Mathf.Max(speed, 14f);
         movementSfx.volume = !showTrail ? 0f : speed * (speed < 3.5f ? .01f : .05f);
         movementSfx.pitch = Mathf.Clamp(speed * .05f, .5f, 1f);
     }

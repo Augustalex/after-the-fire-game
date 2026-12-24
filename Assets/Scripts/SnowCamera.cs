@@ -94,7 +94,7 @@ public class SnowCamera : MonoBehaviour
         }
 
         // Sideways the camera keeps up, but it lets the ball jump without jumping along.
-        var smooth = Vector3.SmoothDamp(_focus, target, ref _focusSpeed, .16f, Mathf.Infinity, delta);
+        var smooth = Vector3.SmoothDamp(_focus, target, ref _focusSpeed, .1f, Mathf.Infinity, delta);
         smooth.y = Mathf.Lerp(_focus.y, target.y, 1f - Mathf.Exp(-delta * 5f));
         _focus = smooth;
 
@@ -174,14 +174,14 @@ public class SnowCamera : MonoBehaviour
         _pitch = Mathf.Lerp(_pitch, 27f, delta * .3f);
     }
 
-    /// Distance at which no island stands between the camera and the player.
+    /// Distance at which no island or house stands between the camera and the player.
     private float KeepClear(Vector3 focus, Quaternion rotation)
     {
         using var query = GameWorld.Entities.CreateEntityQuery(typeof(PhysicsWorldSingleton));
         if (!query.TryGetSingleton<PhysicsWorldSingleton>(out var physics)) return _distance;
         GameWorld.Entities.CompleteAllTrackedJobs();
         float3 back = rotation * Vector3.back;
-        return physics.SphereCast(focus, .35f, back, _distance, out var hit, Layers.Query(Layers.Island))
+        return physics.SphereCast(focus, .35f, back, _distance, out var hit, Layers.Query(Layers.Island | Layers.Building))
             ? Mathf.Max(2.5f, hit.Fraction * _distance)
             : _distance;
     }

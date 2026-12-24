@@ -32,7 +32,13 @@ namespace AfterTheFire
         /// Vertices along one side of a tile. The last row is the first row of the next tile.
         public const int Side = SnowField.CellsPerTile + 1;
         public const int VertexCount = Side * Side;
-        public const int IndexCount = (Side - 1) * (Side - 1) * 6;
+        private const int IndexCount = (Side - 1) * (Side - 1) * 6;
+
+        /// Tiles far away draw every second vertex only.
+        private const int CoarseStep = 2;
+        private const int CoarseIndexCount = IndexCount / (CoarseStep * CoarseStep);
+        public const ushort Fine = 0;
+        public const ushort Coarse = 1;
 
         public const MeshUpdateFlags Fast = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds |
                                             MeshUpdateFlags.DontResetBoneBounds;
@@ -47,27 +53,33 @@ namespace AfterTheFire
             var mesh = new Mesh {name = "Snow tile", hideFlags = HideFlags.DontSave};
             mesh.MarkDynamic();
             mesh.SetVertexBufferParams(VertexCount, SnowVertex.Layout);
-            mesh.SetIndexBufferParams(IndexCount, IndexFormat.UInt16);
+            mesh.SetIndexBufferParams(indices.Length, IndexFormat.UInt16);
             mesh.SetIndexBufferData(indices, 0, 0, indices.Length, Fast);
-            mesh.SetSubMesh(0, new SubMeshDescriptor(0, indices.Length) {bounds = Bounds}, Fast);
+            mesh.SetSubMeshes(new[]
+            {
+                new SubMeshDescriptor(0, IndexCount) {bounds = Bounds},
+                new SubMeshDescriptor(IndexCount, CoarseIndexCount) {bounds = Bounds}
+            }, Fast);
             mesh.bounds = Bounds;
             return mesh;
         }
 
         public static NativeArray<ushort> CreateIndices(Allocator allocator)
         {
-            var indices = new NativeArray<ushort>(IndexCount, allocator);
+            var indices = new NativeArray<ushort>(IndexCount + CoarseIndexCount, allocator);
             var i = 0;
-            for (var z = 0; z < Side - 1; z++)
-            for (var x = 0; x < Side - 1; x++)
+            for (var step = 1; step <= CoarseStep; step += CoarseStep - 1)
+            for (var z = 0; z < Side - 1; z += step)
+            for (var x = 0; x < Side - 1; x += step)
             {
                 var corner = z * Side + x;
+                var above = corner + step * Side;
                 indices[i++] = (ushort) corner;
-                indices[i++] = (ushort) (corner + Side);
-                indices[i++] = (ushort) (corner + Side + 1);
+                indices[i++] = (ushort) above;
+                indices[i++] = (ushort) (above + step);
                 indices[i++] = (ushort) corner;
-                indices[i++] = (ushort) (corner + Side + 1);
-                indices[i++] = (ushort) (corner + 1);
+                indices[i++] = (ushort) (above + step);
+                indices[i++] = (ushort) (corner + step);
             }
 
             return indices;

@@ -16,15 +16,16 @@ Jonas - Sound, VFX, Programmer, Composer, Stressed: https://www.instagram.com/jo
 
 On midwinter night every island sends up a firework and makes a wish. In the morning there is smoke in the air, and the forest has burned. You are Kotte, a small hedgehog who rolls into a snowball. Put out the fires, help your neighbours to build up their islands again, and find out what really fell from the sky that night. The game is about duality: fire and ice, destruction and healing. You are both the villain and the hero.
 
-The snow is real. The ball grows by picking it up, leaves tracks that stay, and can lay it down again as ramps, walls and towers. Every quest is about using it: digging, building, drawing, racing, aiming, jumping and, in the end, carrying something warm through the cold.
+The snow is real. The ball grows by picking it up, leaves tracks that stay, and can lay it down again as ramps, walls and towers. Snow never comes from nowhere and never just disappears: what the ball picks up is what it can lay down, and holes fill up when snow is poured into them. Every quest is about using it: digging, reaching, filling, sheltering, drawing, racing, aiming, jumping and, in the end, carrying something warm through the cold.
 
 | | Keyboard | Gamepad |
 |---|---|---|
 | Roll | WASD | Left stick |
 | Look | Mouse | Right stick |
-| Faster | Shift | RT |
+| Faster | Shift | RB |
 | Jump | Space | A |
-| Lay snow | Ctrl | LT |
+| Dig | Left mouse button or C | RT |
+| Lay snow | Ctrl or right mouse button | LT |
 | Roll up, stand up, talk | E | B |
 | Dive (once learned) | E in the air | B in the air |
 | Plant a cone, throw snow (once learned) | Q | X |
@@ -42,7 +43,7 @@ The simulation runs in Unity Entities and Unity Physics:
 - `Assets/Ecs` holds the simulation: snow, world streaming, the ball, the hedgehog, trees, fires and islands.
 - `ProceduralLandscapeGenerator` starts it. It turns the prefabs and the scene's colliders into entities when the scene loads, so there are no subscenes to bake.
 - `Assets/Scripts` holds what stays as GameObjects: animation, cameras, UI and sound. `WorldPresenter` tells them what happened in the simulation.
-- `Assets/Story` holds the story. Each file in `Chapters` is one quest line, written from top to bottom as a list of steps with their dialogue. `Scripts/Step.cs` has the kinds of steps. Steps are saved by number, so adding one in the middle of a chapter moves old saved games.
+- `Assets/Story` holds the story. Each file in `Chapters` is one quest line, written from top to bottom as a list of steps with their dialogue. `Scripts/Step.cs` has the kinds of steps. Steps are saved by number, so when you add or remove one in the middle of a chapter, raise the version in `SaveGame.cs` and say there how to move old saved games.
 - `Story.cs` and its parts run it all: `StoryCamera.cs` has the title screen, the cutscenes and the camera of conversations. The text, the notes and the book are drawn on paper made by `Paper.cs`, on a canvas of 640x360.
 - `Art/pixel_font.py` makes the handmade pixel font, `Assets/Story/Font/Kotte.ttf`. Run it with Python 3 and fontTools.
 - `Art/story_props.py` makes the story's models in Blender. Run it with `Blender -b --factory-startup -P Art/story_props.py`, and then choose After the Fire > Rebuild story assets in Unity.

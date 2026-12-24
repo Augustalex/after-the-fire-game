@@ -39,6 +39,11 @@ namespace AfterTheFire
         /// Extra tiles kept beyond the view distance so turning around doesn't reload them.
         private const int UnloadMargin = 2;
 
+        /// Tiles in every direction that are drawn in full detail.
+        private const int FineDistance = 3;
+        private int2 _detailCenter = int.MaxValue;
+        private int _detailTiles;
+
         private struct LiveTile
         {
             public Entity Entity;
@@ -49,7 +54,7 @@ namespace AfterTheFire
         private readonly Dictionary<int2, LiveTile> _tiles = new();
 
         /// Height, base and packing of tiles that were changed and then left behind.
-        private readonly Dictionary<int2, float[]> _tracks = new();
+        private readonly Dictionary<int2, ushort[]> _tracks = new();
         private readonly HashSet<int2> _visited = new();
         private readonly HashSet<int2> _iceCells = new();
         private readonly List<float3> _reserved = new();
@@ -70,7 +75,7 @@ namespace AfterTheFire
         public bool IsReady { get; private set; }
 
         /// Tiles the player has changed, for saving.
-        public Dictionary<int2, float[]> CollectTracks()
+        public Dictionary<int2, ushort[]> CollectTracks()
         {
             CompleteDependency();
             var field = SystemAPI.GetSingleton<SnowField>();
@@ -81,7 +86,11 @@ namespace AfterTheFire
         }
 
         /// Puts saved snow back. Call before the tiles are loaded.
-        public void RestoreTrack(int2 tile, float[] track) => _tracks[tile] = track;
+        public void RestoreTrack(int2 tile, ushort[] track)
+        {
+            // Tracks from before the snow became finer don't fit any more.
+            if (track.Length == TrackSize * 3) _tracks[tile] = track;
+        }
 
         /// Forgets the whole world, for when the scene is loaded again.
         public void Clear()
@@ -139,6 +148,7 @@ namespace AfterTheFire
             LoadIce(position, world);
             UnloadTiles(center, world.ViewDistance + UnloadMargin);
             LoadTiles(center, world);
+            ChooseDetail(center);
             FurnishIslands(world, physics);
         }
 
@@ -185,6 +195,18 @@ namespace AfterTheFire
                     AddContents(tiles[i], world);
         }
 
+        /// Close to the player every vertex is drawn.
+        private void ChooseDetail(int2 center)
+        {
+            if (math.all(center == _detailCenter) && _detailTiles == _tiles.Count) return;
+            _detailCenter = center;
+            _detailTiles = _tiles.Count;
+            foreach (var (tile, info) in SystemAPI.Query<RefRO<SnowTile>, RefRW<MaterialMeshInfo>>())
+                info.ValueRW.SubMesh = math.cmax(math.abs(tile.ValueRO.Cell - center)) <= FineDistance
+                    ? SnowMesh.Fine
+                    : SnowMesh.Coarse;
+        }
+
         /// A tile shows the first vertices of its neighbours, so their heights have to be there too.
         private void FillAround(SnowField field, NativeArray<int2> tiles)
         {
@@ -210,23 +232,23 @@ namespace AfterTheFire
                 field.Touched.Add(tile);
                 ForEachVertex(tile, (i, k) =>
                 {
-                    field.Height[i] = track[k];
-                    field.Base[i] = track[k + TrackSize];
-                    field.Packed[i] = track[k + 2 * TrackSize];
+                    field.Height[i] = math.f16tof32(track[k]);
+                    field.Base[i] = math.f16tof32(track[k + TrackSize]);
+                    field.Packed[i] = math.f16tof32(track[k + 2 * TrackSize]);
                 });
             }
         }
 
         private const int TrackSize = SnowField.CellsPerTile * SnowField.CellsPerTile;
 
-        private static float[] Copy(SnowField field, int2 tile)
+        private static ushort[] Copy(SnowField field, int2 tile)
         {
-            var track = new float[TrackSize * 3];
+            var track = new ushort[TrackSize * 3];
             ForEachVertex(tile, (i, k) =>
             {
-                track[k] = field.Height[i];
-                track[k + TrackSize] = field.Base[i];
-                track[k + 2 * TrackSize] = field.Packed[i];
+                track[k] = (ushort) math.f32tof16(field.Height[i]);
+                track[k + TrackSize] = (ushort) math.f32tof16(field.Base[i]);
+                track[k + 2 * TrackSize] = (ushort) math.f32tof16(field.Packed[i]);
             });
             return track;
         }

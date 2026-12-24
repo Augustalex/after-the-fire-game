@@ -18,6 +18,8 @@ public class StoryTests
     private static SaveGame Saved(string test) => test switch
     {
         nameof(EveryFriendCanBeReached) or nameof(TwinsBecomeFriends) => Save(("home", Done)),
+        nameof(HousesDontBlockTheWay) => Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("twins", Done),
+            ("hill", Done), ("mountain", Done), ("stew", Done)),
         nameof(TinyHillCanBeFinished) => Save(("home", Done), ("carpenter", Done)),
         nameof(MountainCanBeFinished) =>
             Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("twins", Done), ("hill", Done)),
@@ -141,6 +143,13 @@ public class StoryTests
         yield return ClimbTo(name, Cast.Find(name).Body.transform.position, name == "Ture" ? 90f : 60f);
     }
 
+    /// What the friends have built is solid, so it has to stand beside the way up.
+    [UnityTest, Timeout(300000)]
+    public IEnumerator HousesDontBlockTheWay([Values("Bo", "Tuva", "Ture")] string name)
+    {
+        yield return ClimbTo(name, Cast.Find(name).Body.transform.position, name == "Ture" ? 90f : 60f);
+    }
+
     private static readonly string[] Friends = {"Maj", "Bo", "Saga", "Tuva", "Ture"};
 
     [UnityTest, Timeout(100000)]
@@ -171,5 +180,39 @@ public class StoryTests
                 .Select(match => match.Groups[1].Value))
             .Select(text => Dialogue.Split(text).words).Where(words => words.Length > Dialogue.MaxLetters).ToArray();
         Assert.IsEmpty(problems, "Too long: " + string.Join("\n", problems));
+    }
+}
+
+public class SaveGameTests
+{
+    /// The step numbers moved when the quests about snowbanks were replaced.
+    [TestCase("carpenter", 6, 6)]
+    [TestCase("carpenter", 9, 9)]
+    [TestCase("carpenter", 11, 12)]
+    [TestCase("carpenter", 13, 15)]
+    [TestCase("mountain", 5, 5)]
+    [TestCase("mountain", 7, 6)]
+    [TestCase("mountain", 9, 7)]
+    [TestCase("hill", 9, 9)]
+    public void OldSavedGamesGoOn(string quest, int before, int after)
+    {
+        var folder = System.IO.Path.GetFullPath("Temp/TestOldSave");
+        System.IO.Directory.CreateDirectory(folder);
+        SaveGame.Folder = folder;
+        var file = System.IO.Path.Combine(folder, "story.json");
+        try
+        {
+            System.IO.File.WriteAllText(file, JsonUtility.ToJson(new SaveGame
+                {version = 2, quests = new[] {new SaveGame.QuestState {id = quest, finished = before}}}));
+            SaveGame.Load();
+            Assert.IsNotNull(SaveGame.Loaded, "The old game should be read");
+            Assert.AreEqual(after, SaveGame.Loaded.StepsFinished(quest));
+        }
+        finally
+        {
+            System.IO.File.Delete(file);
+            SaveGame.Load();
+            ForgetSaveFolder();
+        }
     }
 }

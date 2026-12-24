@@ -8,14 +8,15 @@ public partial class Story
 {
     private const string FindTheLadle = "Find Maj's ladle";
     private const string SaveTheWood = "Save the firewood";
-    private const string ShelterThePot = "Shelter the pot";
+    private const string FetchTheLid = "Fetch the pot lid";
     private const string GoOutAndHelp = "Go out and help";
     private const string SaveTheTrees = "Put out the fires";
     private const string PlantAForest = "Plant a new forest";
 
     private const int BeetlesForStew = 4;
     private static readonly Vector2 LadleSpot = new(22f, -52f);
-    private static readonly Vector2 WindWall = new(6f, -44f);
+    private static readonly Vector2 LidSpot = new(4f, -46f);
+    private const float LidHeight = 7.6f;
     private static readonly Vector2 WoodSpot = new(-10f, -48f);
 
     /// Where the rocket stood that night.
@@ -34,7 +35,7 @@ public partial class Story
             "Maj: The pot is cold. It isn't us, little one. Come. You had better see it for yourself.");
         yield return new Scene(SeeTheFires).For(FindTheLadle);
         yield return new GrowBall("Press {use} to roll up, and roll in the snow to grow", .6f).For(FindTheLadle);
-        yield return new DigUp("Roll over the flag to dig up the ladle", "Ladle", LadleSpot.x, LadleSpot.y, .2f).For(FindTheLadle);
+        yield return new DigUp("Roll to the flag and hold {dig} to dig up the ladle", "Ladle", LadleSpot.x, LadleSpot.y, .9f).For(FindTheLadle);
 
         yield return new Talk(Cast.Maj, "Take the ladle to Maj",
             "Maj: My ladle! Forty winters, and not a scratch. You dig like your grandfather.",
@@ -47,17 +48,20 @@ public partial class Story
         for (var i = 0; i < piles.Length; i++) Props.Add("Woodpile", piles[i], i * 65f, 1.2f);
         yield return new Douse("Roll a big ball into the burning firewood", piles).For(SaveTheWood);
 
+        var pine = NaturalGround(LidSpot.x, LidSpot.y);
+        Props.Solid(Props.Add("LidTree", pine), .4f, 9f);
+        var hook = pine + new Vector3(0f, LidHeight, 2.1f);
         yield return new Talk(Cast.Maj, "Go back to Maj",
             "Kotte: Did you see that? It went PSSSH!",
             "Maj: I saw. That's how it's done, and it's just the same with a tree. Only bigger, and hotter, and more of them.",
-            "Maj: One last thing. The wind keeps blowing my fire out. I need a wall of snow, out there by the posts.",
-            "Maj: Roll to a post and hold {build}. The snow in your ball piles up right under you.").For(ShelterThePot);
-        yield return new BuildUp("Pile snow up to the red bands. Hold {build}", 1.1f,
-            BuildUp.Ring(WindWall.x, WindWall.y, 5f, 3, 120f, 240f)).For(ShelterThePot);
+            "Maj: One last thing. The ladle went down, but the lid went UP. It's hanging in the old dead pine by the shore.",
+            "Kotte: I can't jump that high!",
+            "Maj: Then make the ground higher. Hold {build}, and the snow in your ball piles up right under you.").For(FetchTheLid);
+        yield return new Reach("Hold {build} to pile up snow under the lid, then jump with {jump}", "PotLid", hook).For(FetchTheLid);
 
         Pot.Instance.SetFire(true);
-        yield return new Talk(Cast.Maj, "Tell Maj about the wall",
-            "Maj: Feel that? No wind. Look how it burns!",
+        yield return new Talk(Cast.Maj, "Take the lid to Maj",
+            "Maj: There! Now it can boil. You see? Up or down, there is always a way.",
             "Maj: That's the thing about snow. It isn't only cold. It is whatever you build with it.",
             "Kotte: Now I'm ready. What goes in the stew?",
             "Maj: Beetles. Four fat ones. Our neighbours keep the finest there are. If they have anything left to keep.",

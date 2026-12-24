@@ -403,8 +403,38 @@ public static class PlayBot
             case DigUp dig:
                 yield return Dig(dig);
                 break;
-            case BuildUp build:
-                yield return Build(build);
+            case Reach reach:
+                for (var loads = 0; loads < 5 && Quest("home").Current == reach; loads++)
+                {
+                    yield return PileUp(reach.Place);
+                    Press((ref PlayerInput i) => i.JumpPressed = i.Jump = true);
+                    yield return Seconds(1f);
+                    LetGo();
+                    if (Quest("home").Current != reach) break;
+                    if (((Vector3) Position - reach.Place).magnitude < 1.8f) break;
+                }
+
+                break;
+            case FillHole hole:
+                yield return Fill(hole);
+                break;
+            case Shelter shelter:
+                for (var loads = 0; loads < 3; loads++)
+                for (var i = 0; i < 9; i++)
+                    if (!shelter.IsStopped(i))
+                        yield return PileUp(shelter.Spot + shelter.Way(i) * 4.5f, .5f);
+                break;
+            case BuildHill hill:
+                for (var loads = 0; loads < 6 && BuildHill.Top(hill.Spot).y < hill.Spot.y + hill.Height; loads++)
+                    yield return PileUp(hill.Spot);
+                break;
+            case ShakeCones:
+                yield return BecomeBall();
+                Assert.IsTrue(GreenTrees.Nearest(Position) != null, "There should be a green tree with a pine cone around");
+                yield return HitWith(RipeTree(), Settings.MaxScale);
+                yield return WaitFor(() => Count<Item>() > 0, 4f, "a pine cone to drop");
+                yield return Seconds(2f);
+                yield return CollectAll();
                 break;
             case Draw draw:
                 // Really draws, stroke by stroke. A long way to the next dot means that a new stroke begins.
@@ -481,24 +511,18 @@ public static class PlayBot
         yield return WaitFor(() => island.successObjects.activeSelf, 3f, $"{island.name} to turn green");
     }
 
-    /// Shallow finds are rolled over, deep ones take a dive.
+    /// Dives from an ordinary jump, or digs when that has not been learned yet.
     private static IEnumerator Dig(DigUp dig)
     {
-        if (dig.Depth < .3f)
+        if (!Story.Instance.CanDive)
         {
-            for (var pass = 0; pass < 3; pass++)
-            {
-                yield return BallAt(dig.Spot + new Vector3((pass - 1) * .4f, 0f, 5f), 1.6f);
-                Press((ref PlayerInput i) => i.Move = new float2(0f, -1f));
-                yield return Seconds(1f);
-            }
-
+            yield return BallAt(dig.Spot, 1f);
+            Press((ref PlayerInput i) => i.Dig = true);
+            yield return Seconds(2.5f);
             LetGo();
-            yield return BallAt(dig.Spot + Vector3.back * 3f, 1f);
             yield break;
         }
 
-        // From the top of an ordinary jump.
         yield return BallAt(dig.Spot, Settings.MaxScale);
         Press((ref PlayerInput i) => i.JumpPressed = i.Jump = true);
         yield return Seconds(.45f);
@@ -506,22 +530,51 @@ public static class PlayBot
         yield return Seconds(.8f);
     }
 
-    private static IEnumerator Build(BuildUp build)
+    /// Leaves a full ball of snow somewhere.
+    private static IEnumerator PileUp(Vector3 place, float seconds = 1.6f)
     {
-        for (var post = 0; post < build.Tops.Length; post++)
+        yield return BallAt(place, Settings.MaxScale);
+        Press((ref PlayerInput i) => i.Release = 1f);
+        yield return Seconds(seconds);
+        LetGo();
+        yield return Seconds(.3f);
+    }
+
+    /// Goes back and forth over the hole while laying snow, like a player.
+    private static IEnumerator Fill(FillHole hole)
+    {
+        var loads = 0;
+        while (Quest("carpenter").Current == hole)
         {
-            var loads = 0;
-            while (!build.IsReached(post))
+            Assert.Less(loads++, 9, $"Nine full balls should be enough for the hole. Filled {hole.Progress}");
+            yield return PileUp(hole.Middle, .8f);
+            for (var way = 0; way < 2 && Quest("carpenter").Current == hole; way++)
             {
-                Assert.Less(loads++, 9, $"Nine full balls should be enough for post {post} of '{build.Title}'");
-                yield return BallAt(build.Tops[post], Settings.MaxScale);
-                Press((ref PlayerInput i) => i.Release = 1f);
-                yield return Seconds(2.6f);
-                LetGo();
+                var to = hole.Middle + hole.Along * (way % 2 == 0 ? 4f : -4f);
+                var end = Time.time + 3f;
+                while (Flat(to - (Vector3) Position) > 1f && Time.time < end && Quest("carpenter").Current == hole)
+                {
+                    var direction = (to - (Vector3) Position).normalized;
+                    Press((ref PlayerInput i) =>
+                    {
+                        i.Move = new float2(direction.x, direction.z);
+                        i.Release = Flat(hole.Middle - (Vector3) Position) < 3.2f ? 1f : 0f;
+                    });
+                    yield return null;
+                }
             }
 
-            Debug.Log($"TEST post {post} took {loads} loads");
+            LetGo();
         }
+
+        Debug.Log($"TEST the hole took {loads} loads");
+    }
+
+    private static Entity RipeTree()
+    {
+        var goal = GreenTrees.Nearest(Position)!.Value;
+        using var all = Entities.CreateEntityQuery(typeof(AfterTheFire.WildTree), typeof(LocalTransform)).ToEntityArray(Allocator.Temp);
+        return all.OrderBy(tree => Flat((Vector3) Entities.GetComponentData<LocalTransform>(tree).Position - goal)).First();
     }
 
     /// Piles up snow in front of the hoop, rolls up the pile and jumps from the top.

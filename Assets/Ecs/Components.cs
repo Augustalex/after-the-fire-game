@@ -62,7 +62,7 @@ namespace AfterTheFire
     /// Movement tuning, copied from the PlayerData asset, and the skills the player has learned.
     public struct BallSettings : IComponentData
     {
-        public float RollSpeed, SprintSpeed, BuildSpeed, Acceleration, TurnAcceleration, Braking, AirAcceleration;
+        public float RollSpeed, SprintSpeed, BuildSpeed, DigSpeed, Acceleration, TurnAcceleration, Braking, AirAcceleration;
         public float RiseGravity, FallGravity, JumpHeight, SlamJumpHeight, JumpBuffer, CoyoteTime, SlamSpeed;
         public float HitStunTime, HitBounce;
 
@@ -110,6 +110,7 @@ namespace AfterTheFire
     {
         public float2 Move;
         public float Release;
+        public bool Dig;
         public bool Sprint;
         public bool Jump;
 
@@ -161,6 +162,15 @@ namespace AfterTheFire
 
         /// Cubic metres of loose snow rolled up in the ball.
         public float Snow;
+
+        /// The spines are grinding away the snow below.
+        public bool Digging;
+
+        /// The way the ball last rolled.
+        public float2 Heading;
+
+        /// Where the ball last pressed the snow. The track goes from there to where the ball is now.
+        public float3 PressedAt;
 
         /// How much of the ramp under construction there was snow for. The ball waits for the rest.
         public float BuildPace;

@@ -143,7 +143,7 @@ namespace AfterTheFire
         private const float Gravity = -15f;
         private const float IslandGravity = -30f;
         private const float StepHeight = .25f;
-        private const uint Solid = Layers.Island | Layers.Ice | Layers.Default | Layers.Tree;
+        private const uint Solid = Layers.Island | Layers.Ice | Layers.Default | Layers.Tree | Layers.Building;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
