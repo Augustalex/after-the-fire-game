@@ -11,7 +11,6 @@ public class PlayerInventory : MonoBehaviour
     private void Update()
     {
         if (!CheatEngine.Instance.Cheating()) return;
-        if (Input.GetKeyDown(KeyCode.F)) GameManager.Instance.OnIslandCompleted();
         if (Input.GetKeyDown(KeyCode.X)) RegisterPickedUpWorm();
         if (Input.GetKeyDown(KeyCode.Z)) Change((ref Items i) => i.Logs++);
         if (Input.GetKeyDown(KeyCode.C)) Change((ref Items i) => i.PineCones++);
@@ -31,12 +30,10 @@ public class PlayerInventory : MonoBehaviour
 
     public void RegisterPickedUpWorm()
     {
-        // This starts an animation that ends by calling IncreaseBugWithOne
+        Change((ref Items i) => i.Beetles++);
         UIManager.Instance.GetABug();
         SfxManager.Instance.PlaySfx("gettingBug");
     }
-
-    public void IncreaseBugWithOne() => Change((ref Items i) => i.Beetles++);
 
     public void ConsumeWorm() => Change((ref Items i) => i.Beetles--);
 

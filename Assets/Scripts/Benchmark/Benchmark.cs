@@ -59,14 +59,21 @@ public class Benchmark : MonoBehaviour
             yield break;
         }
 
-        Hold(Key.W);
+        // Through the first conversation, and then away from home as a ball.
+        Dialogue.AutoAdvance = true;
+        while (!Story.Instance.IsReady || Story.Instance.InScene) yield return null;
+        yield return new WaitForSecondsRealtime(1f);
+        Hold(Key.S, Key.LeftShift);
         yield return Shot("02-rolling", 4f);
 
         _frames.Clear();
         _cpu.Clear();
         var end = Time.realtimeSinceStartup + _seconds;
         var step = 0;
-        var turns = new[] {new[] {Key.W}, new[] {Key.W, Key.D}, new[] {Key.W}, new[] {Key.W, Key.A}};
+        var turns = new[] 
+        {
+            new[] {Key.W, Key.LeftShift}, new[] {Key.W, Key.D}, new[] {Key.W, Key.LeftCtrl}, new[] {Key.W, Key.A}
+        };
         while (Time.realtimeSinceStartup < end)
         {
             Hold(turns[step++ % turns.Length]);

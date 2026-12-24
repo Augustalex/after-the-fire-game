@@ -1,77 +1,80 @@
-using AfterTheFire;
 using System.Collections;
-using System.Collections.Generic;
+using AfterTheFire;
 using UnityEngine;
 
+/// The cauldron at home. Takes the beetles the player brings.
 public class Pot : MonoBehaviour, IPlayerZone
 {
-    private Animator _animator;
-    private int _size = 0;
-    private bool _potGrowing;
     private const int MaxSize = 4;
+    private static readonly int Size = Animator.StringToHash("Size");
+
     [SerializeField] private ParticleSystem stewParticles;
-    private ParticleSystem.EmissionModule _stewParticles;
     [SerializeField] private ParticleSystem stewSplashParticles;
     [SerializeField] private ParticleSystem fireworks;
 
-    void Awake()
+    private Animator _animator;
+    private ParticleSystem.EmissionModule _bubbles;
+
+    public static Pot Instance { get; private set; }
+
+    /// How many beetles are in the stew.
+    public int Beetles { get; private set; }
+    public bool IsBusy { get; private set; }
+
+    private void Awake()
     {
+        Instance = this;
         _animator = GetComponentInChildren<Animator>();
-        _stewParticles = stewParticles.emission;
-        _stewParticles.enabled = false;
-        _stewParticles.rateOverTime = 0;
+        _bubbles = stewParticles.emission;
+        ShowStew();
+    }
+
+    public void Restore(int beetles)
+    {
+        Beetles = beetles;
+        ShowStew();
     }
 
     public void OnPlayerStay(PlayerMode mode)
     {
-        if (_potGrowing) return;
-
-        var playerInventory = GameManager.Instance.playerInventory;
-        var worms = playerInventory.GetWorms();
-        if (worms > 0) StartCoroutine(AnimatePotGrowing(worms, playerInventory));
+        if (!IsBusy && GameManager.Instance.playerInventory.GetWorms() > 0) StartCoroutine(AddBeetles());
     }
 
-    private IEnumerator AnimatePotGrowing(int worms, PlayerInventory playerInventory)
+    /// The flames under the pot.
+    public void SetFire(bool burning)
     {
-        _potGrowing = true;
-        
-        for (var i = 0; i < worms; i++)
+        foreach (var fire in GetComponentsInChildren<ParticleSystem>(true))
         {
+            if (fire.name != "Fire Particle") continue;
+            if (burning) fire.Play();
+            else fire.Stop();
+        }
+    }
 
-            var nextSize = NextSize();
-            _animator.SetInteger("Size", nextSize);
+    public void LaunchFireworks() => fireworks.Play();
 
-            playerInventory.ConsumeWorm();
-            GameManager.Instance.Quest1SetProgress();
-            _stewParticles.enabled = true;
-            _stewParticles.rateOverTime = GameManager.Instance.Quest1Progress;
+    private IEnumerator AddBeetles()
+    {
+        IsBusy = true;
+        var inventory = GameManager.Instance.playerInventory;
+        while (inventory.GetWorms() > 0)
+        {
+            inventory.ConsumeWorm();
+            Beetles++;
+            ShowStew();
             stewSplashParticles.Play();
             SfxManager.Instance.PlaySfx("splash", 1f, true);
-            SfxManager.Instance.PlaySfxWithPitch("seedPickup", 1f, 0.92f + _size * .08f);
-
-            if (GameManager.Instance.Quest1Completed)
-            {
-                fireworks.Play();
-                SfxManager.Instance.PlaySfx("success", 0.4f);
-            }
-
+            SfxManager.Instance.PlaySfxWithPitch("seedPickup", 1f, .92f + Beetles * .08f);
             yield return new WaitForSeconds(1f);
         }
-        
-        _potGrowing = false;
+
+        IsBusy = false;
     }
 
-    private int NextSize()
+    private void ShowStew()
     {
-        if (_size == MaxSize)
-        {
-            return MaxSize;
-        }
-        else
-        {
-            _size += 1;
-
-            return _size;
-        }
+        _animator.SetInteger(Size, Mathf.Min(MaxSize, Beetles));
+        _bubbles.enabled = Beetles > 0;
+        _bubbles.rateOverTime = Beetles;
     }
 }

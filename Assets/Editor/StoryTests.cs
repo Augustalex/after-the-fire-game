@@ -1,0 +1,173 @@
+using System;
+using System.Collections;
+using System.Linq;
+using NUnit.Framework;
+using AfterTheFire;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.TestTools;
+using Items = AfterTheFire.Inventory;
+using static PlayBot;
+
+/// Plays each chapter from beginning to end. A chapter starts from a saved game in which the earlier ones are done.
+public class StoryTests
+{
+    private const int Done = 999;
+
+    /// The first seven steps at home lead up to the journey.
+    private const int SentOut = 7;
+
+    private static SaveGame Saved(string test) => test switch
+    {
+        nameof(EveryFriendCanBeReached) or nameof(TwinsBecomeFriends) or nameof(TinyHillCanBeFinished) or nameof(MountainCanBeFinished) =>
+            Save(("home", SentOut)),
+        nameof(FrostEndsInSpring) => Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("hill", Done),
+            ("mountain", Done)),
+        nameof(GameIsSavedAndContinued) or nameof(StartingOverGivesANewGame) => Save(("home", SentOut), ("hill", 6)),
+        _ => null
+    };
+
+    private static SaveGame Save(params (string id, int finished)[] quests) => new()
+    {
+        seed = 7, position = new Vector3(6f, 1.5f, -22f),
+        quests = quests.Select(q => new SaveGame.QuestState {id = q.id, finished = q.finished}).ToArray()
+    };
+
+    [UnitySetUp]
+    public IEnumerator Play()
+    {
+        OpenGame(Saved(TestContext.CurrentContext.Test.MethodName));
+        yield return new UnityEngine.TestTools.EnterPlayMode();
+        yield return WaitForStart();
+    }
+
+    [UnityTearDown]
+    public IEnumerator Stop()
+    {
+        CloseGame();
+        yield return new UnityEngine.TestTools.ExitPlayMode();
+    }
+
+    [OneTimeTearDown]
+    public void CleanUp() => ForgetSaveFolder();
+
+    [UnityTest, Timeout(300000)]
+    public IEnumerator HomeTeachesTheBasics()
+    {
+        yield return Finish("home", SentOut);
+        Assert.IsTrue(Story.Instance.Knows("sent out"));
+        Give((ref Items i) => i.Beetles = 4);
+        yield return Finish("home");
+        Assert.AreEqual(4, Pot.Instance.Beetles);
+    }
+
+    [UnityTest, Timeout(300000)]
+    public IEnumerator TwinsBecomeFriends()
+    {
+        // They wait for each other, so go back and forth.
+        for (var round = 0; round < 5 && !(Quest("carpenter").IsDone && Quest("gallery").IsDone); round++)
+        {
+            yield return Finish("carpenter");
+            yield return Finish("gallery");
+        }
+
+        Assert.IsTrue(Quest("carpenter").IsDone, "The carpenter's quest should be finished");
+        Assert.IsTrue(Quest("gallery").IsDone, "The Gallery's quest should be finished");
+        Assert.IsTrue(UnityEngine.Object.FindFirstObjectByType<Bridge>().bridgeToggle.activeSelf, "The bridge should be built");
+        Assert.AreEqual(2, GameWorld.GetPlayer<Items>().Beetles);
+    }
+
+    [UnityTest, Timeout(300000)]
+    public IEnumerator TinyHillCanBeFinished()
+    {
+        yield return Finish("hill");
+        Assert.IsTrue(Quest("hill").IsDone);
+        Assert.AreEqual(1, GameWorld.GetPlayer<Items>().Beetles);
+    }
+
+    [UnityTest, Timeout(300000)]
+    public IEnumerator MountainCanBeFinished()
+    {
+        yield return Finish("mountain");
+        Assert.IsTrue(Quest("mountain").IsDone);
+        Assert.IsTrue(Story.Instance.Knows("knows the truth"));
+    }
+
+    [UnityTest, Timeout(300000)]
+    public IEnumerator FrostEndsInSpring()
+    {
+        yield return Finish("frost");
+        Assert.IsTrue(Quest("frost").IsDone);
+        Assert.AreEqual(Mood.Kind.Spring, Story.Instance.Mood.Current);
+    }
+
+    [UnityTest, Timeout(300000)]
+    public IEnumerator GameIsSavedAndContinued()
+    {
+        Assert.AreEqual(6, Quest("hill").Finished, "The quest should continue where it was");
+        Assert.IsTrue(Story.Instance.CanThrow, "Skills learned earlier should be kept");
+        Give((ref Items i) => i.Logs = 5);
+        yield return BecomeBall();
+        MoveBall(OnSnow(), new float3(9f, 0f, 0f), 1.5f);
+        yield return Seconds(1.5f);
+        var place = Position;
+        Story.Instance.SaveNow();
+        SaveGame.Finish();
+
+        SaveGame.Load();
+        Assert.AreEqual(7u, SaveGame.Loaded.seed);
+        Assert.AreEqual(5, SaveGame.Loaded.logs);
+        Assert.AreEqual(6, SaveGame.Loaded.StepsFinished("hill"));
+        Assert.Less(math.distance(place, SaveGame.Loaded.position), .5f);
+
+        // The snow comes back in the shape it had.
+        var streaming = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<WorldStreamingSystem>();
+        var before = streaming.CollectTracks().ToDictionary(t => t.Key, t => t.Value);
+        Assert.Greater(before.Count, 0, "The ball should have left tracks");
+        SaveGame.RestoreSnow(streaming);
+        var after = streaming.CollectTracks();
+        foreach (var (tile, track) in before)
+        {
+            Assert.IsTrue(after.ContainsKey(tile), $"Tile {tile} should be saved");
+            for (var i = 0; i < track.Length; i += 97) Assert.AreEqual(track[i], after[tile][i], .01f);
+        }
+    }
+
+    [UnityTest, Timeout(300000)]
+    public IEnumerator EveryFriendCanBeReached([ValueSource(nameof(Friends))] string name)
+    {
+        yield return ClimbTo(name, Cast.Find(name).Body.transform.position, name == "Ture" ? 90f : 60f);
+    }
+
+    private static readonly string[] Friends = {"Maj", "Bo", "Saga", "Tuva", "Ture"};
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator StartingOverGivesANewGame()
+    {
+        yield return BecomeBall();
+        MoveBall(OnSnow(), new float3(9f, 0f, 0f), 1.5f);
+        yield return Seconds(1f);
+        var old = Story.Instance;
+        Journal.Restart();
+        yield return WaitFor(() => !old && GameWorld.IsAlive && Story.Instance && Story.Instance.IsReady, 15f, "a new game");
+        Assert.AreEqual(0, Quest("hill").Finished, "The quests should begin again");
+        Assert.IsFalse(Story.Instance.CanThrow, "Skills should have to be learned again");
+        Assert.IsNull(SaveGame.Loaded);
+
+        // The new world works like the old one.
+        yield return Finish("home", 3);
+        Assert.GreaterOrEqual(Quest("home").Finished, 3);
+    }
+
+    [UnityTest, Timeout(60000)]
+    public IEnumerator EveryLineFitsInTheBox()
+    {
+        yield return null;
+        var problems = System.IO.Directory.GetFiles("Assets/Story/Chapters", "*.cs")
+            .SelectMany(System.IO.File.ReadAllLines)
+            .SelectMany(line => System.Text.RegularExpressions.Regex.Matches(line, "\"((?:[^\"\\\\]|\\\\.)*)\"")
+                .Select(match => match.Groups[1].Value))
+            .Select(text => Dialogue.Split(text).words).Where(words => words.Length > Dialogue.MaxLetters).ToArray();
+        Assert.IsEmpty(problems, "Too long: " + string.Join("\n", problems));
+    }
+}

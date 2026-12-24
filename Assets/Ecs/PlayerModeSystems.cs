@@ -29,6 +29,7 @@ namespace AfterTheFire
     {
         private const float MinTimeOnFoot = .25f;
         private const float SnowNeededForBurst = .25f;
+        private const float MinSlamHeight = .8f;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<BallSettings>();
@@ -62,15 +63,23 @@ namespace AfterTheFire
                 }
                 else if (isBall)
                 {
-                    if (wantsSwitch && !input.ValueRO.Sprint && ground.ValueRO.IsGrounded(now, settings))
-                        StartWalking(ref state, entity, events, now);
+                    if (!wantsSwitch || player.ValueRO.Busy) continue;
+                    if (ground.ValueRO.IsGrounded(now, settings)) StartWalking(ref state, entity, events, now);
+                    else if (settings.CanSlam && ground.ValueRO.Gap > MinSlamHeight) Slam(ref state, entity, settings);
                 }
-                else if (wantsSprint || math.length(input.ValueRO.Move) > .1f &&
-                         now - player.ValueRO.LastStartedWalking > MinTimeOnFoot)
+                else if (!player.ValueRO.Busy && (wantsSprint || math.length(input.ValueRO.Move) > .1f &&
+                         now - player.ValueRO.LastStartedWalking > MinTimeOnFoot))
                 {
                     BecomeBall(ref state, entity, events, now);
                 }
             }
+        }
+
+        private void Slam(ref SystemState state, Entity entity, in BallSettings settings)
+        {
+            ref var velocity = ref SystemAPI.GetComponentRW<PhysicsVelocity>(entity).ValueRW.Linear;
+            velocity = new float3(velocity.x * .3f, -settings.SlamSpeed, velocity.z * .3f);
+            SystemAPI.GetComponentRW<Ball>(entity).ValueRW.Slamming = true;
         }
 
         private void StartWalking(ref SystemState state, Entity entity, DynamicBuffer<GameEvent> events, double now)
@@ -83,19 +92,24 @@ namespace AfterTheFire
             if (ball.ValueRO.Growth > SnowNeededForBurst)
                 events.Add(new GameEvent {Type = GameEventType.SnowBurst, Position = position});
 
-            BallActions.ReleaseAllSnow(ref ball.ValueRW, ref transform.ValueRW);
+            // The snow of the ball stays behind, and the hedgehog stands on top of it.
+            var radius = GroundCheckSystem.BallRadius * transform.ValueRO.Scale;
+            if (SystemAPI.GetComponent<Ground>(entity).Type == GroundType.Snow)
+                BallActions.DropSnow(ref ball.ValueRW, SystemAPI.GetBuffer<SnowStamp>(entity), position.xz, 1f);
+            ball.ValueRW.Snow = 0f;
+            ball.ValueRW.Growth = 0f;
             ball.ValueRW.Visible = false;
+            transform.ValueRW.Scale = ball.ValueRO.StartScale;
 
             var forward = math.mul(transform.ValueRO.Rotation, math.forward()) * new float3(1f, 0f, 1f);
             var hog = SystemAPI.GetComponentRW<Hog>(entity);
-            hog.ValueRW.Position = position - new float3(0f, GroundCheckSystem.BallRadius * transform.ValueRO.Scale, 0f);
+            hog.ValueRW.Position = position - new float3(0f, radius, 0f);
             hog.ValueRW.Rotation = quaternion.LookRotationSafe(forward, math.up());
             hog.ValueRW.VerticalSpeed = 0f;
 
-            // Without a collider or gravity the body stays where the hedgehog puts it.
+            // Without a collider the body stays where the hedgehog puts it.
             SystemAPI.SetComponent(entity, new PhysicsCollider());
             SystemAPI.SetComponent(entity, new PhysicsVelocity());
-            SystemAPI.SetComponent(entity, new PhysicsGravityFactor {Value = 0f});
 
             player.ValueRW.Mode = PlayerMode.Walking;
             player.ValueRW.LastStartedWalking = now;
@@ -113,7 +127,6 @@ namespace AfterTheFire
                                          new float3(0f, GroundCheckSystem.BallRadius * transform.ValueRO.Scale + .02f, 0f);
             SystemAPI.SetComponent(entity,
                 new PhysicsCollider {Value = SystemAPI.GetComponent<BallCollider>(entity).Value});
-            SystemAPI.SetComponent(entity, new PhysicsGravityFactor {Value = 1f});
 
             player.ValueRW.Mode = PlayerMode.Ball;
             player.ValueRW.LastTurnedToBall = now;
@@ -130,15 +143,21 @@ namespace AfterTheFire
         private const float Gravity = -15f;
         private const float IslandGravity = -30f;
         private const float StepHeight = .25f;
-        private const uint Solid = Layers.Ground | Layers.Default | Layers.Tree;
+        private const uint Solid = Layers.Island | Layers.Ice | Layers.Default | Layers.Tree;
 
         [BurstCompile]
-        public void OnCreate(ref SystemState state) => state.RequireForUpdate<PhysicsWorldSingleton>();
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<PhysicsWorldSingleton>();
+            state.RequireForUpdate<SnowField>();
+        }
 
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            state.CompleteDependency();
             var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
+            ref readonly var field = ref SystemAPI.GetSingletonRW<SnowField>().ValueRO;
             var deltaTime = SystemAPI.Time.DeltaTime;
 
             foreach (var (hogRef, player, transform) in SystemAPI
@@ -167,6 +186,15 @@ namespace AfterTheFire
                 else
                 {
                     hog.Position.y -= fall;
+                }
+
+                // Snow lifts whoever stands on it, a bit at a time.
+                var below = field.IsLoaded(hog.Position.xz) ? field.HeightAt(hog.Position.xz) - hog.Position.y : -1f;
+                if (below > 0f && below < 3f)
+                {
+                    hog.Position.y += math.min(below, deltaTime * 6f);
+                    hog.VerticalSpeed = -2f;
+                    hog.Grounded = true;
                 }
 
                 transform.ValueRW.Position = hog.Position;
@@ -201,7 +229,6 @@ namespace AfterTheFire
                              DynamicBuffer<GameEvent>>())
             {
                 if (!input.ValueRO.UsePressed) continue;
-                input.ValueRW.UsePressed = false;
                 if (inventory.ValueRO.PineCones <= 0) continue;
 
                 var feet = player.ValueRO.Mode == PlayerMode.Ball
@@ -220,6 +247,7 @@ namespace AfterTheFire
                 var island = SystemAPI.GetComponentRW<Island>(islandEntity);
                 if (island.ValueRO.State == IslandState.OnFire) continue;
 
+                input.ValueRW.UsePressed = false;
                 inventory.ValueRW.PineCones--;
                 island.ValueRW.TreesPlanted++;
                 events.Add(new GameEvent {Type = GameEventType.TreePlanted, Source = islandEntity, Position = feet});

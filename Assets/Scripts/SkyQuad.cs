@@ -13,8 +13,6 @@ public class SkyQuad : MonoBehaviour
     void Awake()
     {
         _meshRenderer = GetComponent<MeshRenderer>();
-        
-        _originalFogDensity = RenderSettings.fogDensity;
     }
 
     void Update()
@@ -77,6 +75,7 @@ public class SkyQuad : MonoBehaviour
     {
         if (_fadingIn || _fadingOut) return;
 
+        _originalFogDensity = RenderSettings.fogDensity;
         _fadingIn = true;
         _fadeStart = Time.time;
     }

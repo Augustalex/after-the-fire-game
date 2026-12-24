@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using AfterTheFire;
-using Unity.Cinemachine;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Transforms;
@@ -19,8 +18,7 @@ public class WorldPresenter : MonoBehaviour
     private PlayerBallEffects _ball;
     private PlayerInventory _inventory;
     private TreePlanter _planter;
-    private CinemachineImpulseSource _treeImpulse;
-    private CinemachineImpulseSource _signImpulse;
+    private SnowCamera _camera;
     private EntityQuery _zones;
     private EntityQuery _npcBodies;
 
@@ -33,9 +31,6 @@ public class WorldPresenter : MonoBehaviour
         _planter = _player.GetComponent<TreePlanter>();
         _islands = FindObjectsByType<Island>().ToDictionary(i => i.Entity);
         _deadTrees = _islands.Values.SelectMany(i => i.trees).ToDictionary(t => t.Entity);
-        _treeImpulse = source.tinyIslandTemplate.GetComponent<WildForrestGenerator>().treeTemplates[0]
-            .GetComponent<CinemachineImpulseSource>();
-        _signImpulse = source.waySignTemplate.GetComponent<CinemachineImpulseSource>();
         _zones = GameWorld.Entities.CreateEntityQuery(typeof(Zone));
         _npcBodies = GameWorld.Entities.CreateEntityQuery(typeof(WildNpcBody));
     }
@@ -118,7 +113,25 @@ public class WorldPresenter : MonoBehaviour
         {
             case GameEventType.Landed:
                 _ball.Burst(change.Position);
-                _ball.Shake();
+                ShakeCamera(change.Strength * .025f);
+                SfxManager.Instance.PlaySfxWithPitch("collideWithTreeFire", Mathf.Min(.25f, change.Strength * .012f), .7f);
+                break;
+            case GameEventType.Jumped:
+                if (change.Position.y > 25f) TutorialManager.Instance.JumpedHighUp();
+                SfxManager.Instance.PlaySfxWithPitch("collideWithTreeFire", .12f, change.Strength > 1f ? 1.5f : 1.8f);
+                break;
+            case GameEventType.Slammed:
+                _ball.Burst(change.Position, 1f + change.Strength * .4f);
+                ShakeCamera(.5f + change.Strength * .15f);
+                SfxManager.Instance.PlaySfxWithPitch("collideWithTreeFire", .7f, .55f);
+                SfxManager.Instance.PlaySfxWithPitch("collideWithTree", .25f, .45f);
+                break;
+            case GameEventType.SnowballThrown:
+                SfxManager.Instance.PlaySfxWithPitch("collideWithTreeFire", .15f, 2.2f);
+                break;
+            case GameEventType.SnowballLanded:
+                _ball.Burst(change.Position, .6f);
+                SfxManager.Instance.PlaySfxWithPitch("collideWithTreeFire", .25f, 1.4f);
                 break;
             case GameEventType.SnowBurst:
                 _ball.Burst(change.Position);
@@ -138,12 +151,12 @@ public class WorldPresenter : MonoBehaviour
                 break;
 
             case GameEventType.TreeConeReleased:
-                Shake(_treeImpulse, change.Source);
+                ShakeCamera(.35f);
                 SfxManager.Instance.PlaySfx("collideWithTreeSeedDrop");
                 TutorialManager.Instance.ShookTree();
                 break;
             case GameEventType.TreeAlreadyHarvested:
-                Shake(_treeImpulse, change.Source);
+                ShakeCamera(.35f);
                 SfxManager.Instance.PlaySfx("collideWithTree", volume, true);
                 TutorialManager.Instance.AlreadyCollectedPineCone();
                 break;
@@ -152,7 +165,7 @@ public class WorldPresenter : MonoBehaviour
                 SfxManager.Instance.PlaySfx("collideWithTree", volume, true);
                 break;
             case GameEventType.SignHit:
-                Shake(_signImpulse, change.Source);
+                ShakeCamera(.35f);
                 SfxManager.Instance.PlaySfx("collideWithTree", volume, true);
                 break;
 
@@ -187,10 +200,10 @@ public class WorldPresenter : MonoBehaviour
         }
     }
 
-    private static void Shake(CinemachineImpulseSource impulse, Entity source)
+    private void ShakeCamera(float strength)
     {
-        if (!GameWorld.Entities.HasComponent<LocalTransform>(source)) return;
-        impulse.GenerateImpulseAtPositionWithVelocity(
-            GameWorld.Entities.GetComponentData<LocalTransform>(source).Position, impulse.DefaultVelocity);
+        // The camera is set up after the world.
+        if (!_camera) _camera = FindFirstObjectByType<SnowCamera>();
+        if (_camera) _camera.Shake(strength);
     }
 }

@@ -9,6 +9,7 @@ public class TutorialManager : MonoSingleton<TutorialManager>
     private bool _collectedLogs;
     private bool _shookTree;
     private bool _noMorePineCones;
+    private bool _jumpedHighUp;
 
     public void HitTree()
     {
@@ -59,5 +60,12 @@ public class TutorialManager : MonoSingleton<TutorialManager>
         if (_approachedNpc) return;
         _approachedNpc = true;
         UIManager.Instance.ShowTemporarySubtitle("~ Press E/B to talk ~");
+    }
+
+    public void JumpedHighUp()
+    {
+        if (_jumpedHighUp) return;
+        _jumpedHighUp = true;
+        UIManager.Instance.ShowTemporarySubtitle("~ Thin air! Jumps go higher ~");
     }
 }

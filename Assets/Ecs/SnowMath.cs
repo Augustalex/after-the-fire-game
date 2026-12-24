@@ -6,23 +6,6 @@ namespace AfterTheFire
     /// Burst-compatible port of the maths in ProceduralSnow.cs. SnowMathTests checks it against the originals.
     public static class SnowMath
     {
-        /// Vertices along one side of a snow tile.
-        public const int Side = 42;
-        public const int VertexCount = Side * Side;
-        public const int IndexCount = (Side - 1) * (Side - 1) * 6;
-
-        public const float TileSize = 10f;
-        public const float VertexSpacing = TileSize / (Side - 1);
-
-        /// The original mesh runs from -5.5 to +4.5 around its pivot, so the pivot isn't the tile's centre.
-        public const float PivotOffset = (TileSize + 1f) / 2f;
-
-        /// Only vertices this close to the ball can move.
-        public const float InfluenceRadius = 5f;
-
-        public static float InExpo(float t) => math.pow(2f, 10f * (t - 1f));
-        public static float OutExpo(float t) => 1f - InExpo(1f - t);
-        public static float OutCirc(float t) => math.sqrt(math.max(0f, 1f - (1f - t) * (1f - t)));
         public static float OutSine(float t) => math.sin(t * math.PI / 2f);
 
         /// Same result as Mathf.PerlinNoise, which Burst can't call.
@@ -101,43 +84,24 @@ namespace AfterTheFire
 
             // The world slopes down into the sea far from the centre.
             const float slope = .15f;
-            return math.max(-10f, math.min(noise, 500f * slope - math.length(world) * slope));
+            var height = math.max(-10f, math.min(noise, 500f * slope - math.length(world) * slope));
+            for (var i = 0; i < settings.Drifts.Length; i++) height = math.max(height, DriftHeight(world, settings.Drifts[i]));
+            return height;
         }
 
-        /// Position of a vertex relative to the tile's pivot.
-        public static float2 VertexOffset(int index) =>
-            new float2(index % Side, index / Side) * VertexSpacing - PivotOffset;
-
-        /// Height after the ball has pressed on a vertex for one step.
-        public static float Dig(float height, float original, float distance, in BallImprint ball,
-            float snowDepth, float deltaTime)
+        /// A long, even slope with sides that fall off more steeply.
+        private static float DriftHeight(float2 world, in SnowDrift drift)
         {
-            var holeSize = ball.Diameter * (ball.Boosting ? .5f + ball.BoostFactor * .05f : .5f);
-            var falloff = math.saturate(OutCirc(1f - math.saturate(distance / holeSize)));
-            var progress = (original - height) / snowDepth;
-            var speed = math.max(0f, ball.DigSpeed * InExpo(1f - progress)) * falloff;
-
-            return math.clamp(height - speed * deltaTime, original - snowDepth, original);
+            const float low = -4.5f;
+            const float side = .8f;
+            var way = drift.Top - drift.Foot;
+            var length = math.length(way);
+            var direction = way / length;
+            var offset = world - drift.Foot;
+            var along = math.dot(offset, direction);
+            var across = math.abs(offset.x * direction.y - offset.y * direction.x) + math.sin(along * .45f) * .5f;
+            var height = math.lerp(low, drift.Height, math.min(1f, along / length));
+            return height - math.max(0f, across - drift.Width * .5f) * side - math.max(0f, along - length - 3f) * side;
         }
-
-        /// Height after the ball has let go of snow above a vertex for one step.
-        public static float Deposit(float height, float distance, in BallImprint ball, float deltaTime)
-        {
-            var fromCentre = math.saturate(distance / (ball.Diameter * 1.5f));
-            var speed = OutExpo(fromCentre < .35f ? 1f : 1f - fromCentre) * ball.Release * 1.5f;
-            return height + speed * deltaTime;
-        }
-    }
-
-    /// Everything about the ball that shapes the snow under it during one step.
-    public struct BallImprint
-    {
-        public float3 Position;
-        public float Diameter;
-        public float DigSpeed;
-        public float BoostFactor;
-        public float Release;
-        public bool Boosting;
-        public bool Depositing;
     }
 }

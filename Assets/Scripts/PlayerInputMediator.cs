@@ -7,16 +7,24 @@ public class PlayerInputMediator : MonoBehaviour
 {
     private const float ReleaseDeadZone = .1f;
 
-    private FollowSphere _followSphere;
-    private PlayerCameraLookController _lookController;
+    private SnowCamera _camera;
+    private Vector2 _move;
 
-    private void Start()
+    private void Start() => _camera = FindFirstObjectByType<SnowCamera>();
+
+    /// Up on the stick always means away from the camera, also while the camera turns.
+    private void Update()
     {
-        _followSphere = FindFirstObjectByType<FollowSphere>();
-        _lookController = FindFirstObjectByType<PlayerCameraLookController>();
+        if (!_camera || _move == Vector2.zero) return;
+        Vector2 direction = Quaternion.Euler(0f, 0f, -_camera.Yaw) * _move;
+        Change((ref PlayerInput input) => input.Move = direction);
     }
 
-    public void OnMove(InputValue value) => Change((ref PlayerInput input) => input.Move = value.Get<Vector2>());
+    public void OnMove(InputValue value)
+    {
+        _move = value.Get<Vector2>();
+        if (_move == Vector2.zero) Change((ref PlayerInput input) => input.Move = default);
+    }
 
     public void OnJump(InputValue value) => Change((ref PlayerInput input) =>
     {
@@ -41,16 +49,8 @@ public class PlayerInputMediator : MonoBehaviour
 
     public void OnUse(InputValue value) => Change((ref PlayerInput input) => input.UsePressed |= value.isPressed);
 
-    public void OnLook(InputValue value)
-    {
-        var look = value.Get<Vector2>();
-        _followSphere.SetLook(look);
-        _lookController.SetLook(look);
-    }
 
-    public void OnMenu(InputValue value) => UIManager.Instance.ToggleMenu();
-
-    public void OnGameMenu(InputValue value) => GameMenuController.Instance.ToggleGameMenu();
+    public void OnGameMenu(InputValue value) => Story.Instance.Journal.Toggle();
 
     private delegate void Edit(ref PlayerInput input);
 

@@ -14,7 +14,24 @@ Jonas - Sound, VFX, Programmer, Composer, Stressed: https://www.instagram.com/jo
 
 ## Game description
 
-OH NO, you have accidentally put the forest on fire in the preparation for your BIG party!!!! Now you need to save your hedgehog friends by putting out the fires and collect pinecones to regrow the forest. Maybe you can find some tasty beetles to make your famous beelte stew. Press E to Roll or Unroll. Press SHIFT to collect snow and grow your snowball. Roll on trees to collect pinecones. Roll on fire to put it out. Talk to your friends the regrow the forest. The game is about duality: Fire and Ice Destruction and Healing You are both the villian and the hero.
+It is the morning after midwinter night, and the forest has burned. You are Kotte, a small hedgehog who rolls into a snowball. Put out the fires, help your neighbours to build up their islands again, and find out what really fell from the sky that night. The game is about duality: fire and ice, destruction and healing. You are both the villain and the hero.
+
+The snow is real. The ball grows by picking it up, leaves tracks that stay, and can lay it down again as ramps, walls and towers. Every quest is about using it: digging, building, drawing, racing, aiming, jumping and, in the end, carrying something warm through the cold.
+
+| | Keyboard | Gamepad |
+|---|---|---|
+| Roll | WASD | Left stick |
+| Look | Mouse | Right stick |
+| Faster | Shift | RT |
+| Jump | Space | A |
+| Lay snow | Ctrl | LT |
+| Roll up, stand up, talk | E | B |
+| Dive (once learned) | E in the air | B in the air |
+| Plant a cone, throw snow (once learned) | Q | X |
+| Switch quest | Tab | D-pad up |
+| Journal, controls and settings | I or Esc | Start |
+
+The game saves by itself.
 
 ## Building and developing
 
@@ -24,8 +41,12 @@ The simulation runs in Unity Entities and Unity Physics:
 
 - `Assets/Ecs` holds the simulation: snow, world streaming, the ball, the hedgehog, trees, fires and islands.
 - `ProceduralLandscapeGenerator` starts it. It turns the prefabs and the scene's colliders into entities when the scene loads, so there are no subscenes to bake.
-- `Assets/Scripts` holds what stays as GameObjects: animation, cameras, UI, sound, dialogue and quests. `WorldPresenter` tells them what happened in the simulation.
+- `Assets/Scripts` holds what stays as GameObjects: animation, cameras, UI and sound. `WorldPresenter` tells them what happened in the simulation.
+- `Assets/Story` holds the story. Each file in `Chapters` is one quest line, written from top to bottom as a list of steps with their dialogue. `Scripts/Step.cs` has the kinds of steps. Steps are saved by number, so adding one in the middle of a chapter moves old saved games.
+- `Art/story_props.py` makes the story's models in Blender. Run it with `Blender -b --factory-startup -P Art/story_props.py`, and then choose After the Fire > Rebuild story assets in Unity.
 
-Run the tests in Window > General > Test Runner, under EditMode. `GameplayTests` plays the main scene from the first pine cone to the finished stew.
+The snow is one grid of heights (`SnowField`) that slides along with the player. The ball rolls on the same heights that it changes and that are drawn, so what you see is what you roll on.
+
+Run the tests in Window > General > Test Runner, under EditMode. `StoryTests` plays every chapter to its end and climbs every island. `GameplayTests` checks the ball, the snow and the trees. The tests keep away from your own saved game.
 
 To measure performance, start a build with the environment variable `ATF_BENCHMARK` set to an output folder. It plays a scripted run and writes frame times and screenshots there. `ATF_BENCHMARK_SECONDS` sets the length.

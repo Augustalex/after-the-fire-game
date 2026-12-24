@@ -12,53 +12,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 471bf4f3745146a981d0d9ebddf30742, type: 3}
   m_Name: PlayerData
   m_EditorClassIdentifier: 
-  shiftBoost: 1200
-  speed: 1200
-  startBoost: 10000
-  minSpeed: 8
-  inAirDrag: 1
-  onIceDrag: 0
-  highSpeedDragVelocityThreshold: 35
-  highSpeedDrag: 2
-  boostDrag: 2
-  movingDrag: 1
-  stillDrag: 1
-  gravity: 150
-  gravityMultiplierBase: 4
-  gravityMultiplierGrowthExponent: 1.5
-  gravityMultiplierMax: 10
-  initialJumpForce: 20
-  jumpTime: 0.3
-  jumpForce: 8
-  jumpForceOverTime:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 0
-      value: 1
-      inSlope: -0.121987864
-      outSlope: -0.121987864
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0.07901235
-    - serializedVersion: 3
-      time: 1
-      value: 0
-      inSlope: 0
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
-  jumpDirectionalPush: 2
-  minTimeBetweenJumps: 0.35
+  rollSpeed: 10
+  sprintSpeed: 15.5
+  buildSpeed: 5
+  acceleration: 26
+  turnAcceleration: 48
+  braking: 15
+  airAcceleration: 16
+  riseGravity: 30
+  fallGravity: 46
+  jumpHeight: 4.5
+  slamJumpHeight: 9
+  jumpBuffer: 0.14
   coyoteTime: 0.5
-  onIceMovementMultiplier: 0.6
-  onIceMinRandomMotion: 100
-  onIceMaxRandomMotion: 2000
-  treeHitStunTime: 0.5
-  hitTreeReturnForceMultiplier: 1.5
+  slamSpeed: 38
+  hitStunTime: 0.22
+  hitBounce: 0.55
+  maxScale: 2

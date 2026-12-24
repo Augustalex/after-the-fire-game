@@ -19,21 +19,6 @@ public class TelescopeInteractionController : MonoBehaviour, IPlayerZone
         _sky.SetFadedOut();
     }
 
-    void Update()
-    {
-        if (Input.GetKeyDown(KeyCode.T))
-        {
-            if (_telescopeOn)
-            {
-                TurnOff();
-            }
-            else
-            {
-                TurnOn();
-            }
-        }
-    }
-
     private void TurnOn()
     {
         if (_telescopeOn) return;

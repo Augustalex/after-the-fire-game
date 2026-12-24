@@ -9,7 +9,7 @@ namespace AfterTheFire
 {
     // ---- Settings -------------------------------------------------------------------------------
 
-    /// Shape and behaviour of the snow. Filled from GenerationData and SnowDeformationData.
+    /// Shape of the untouched landscape. Filled from GenerationData.
     public struct SnowSettings : IComponentData
     {
         public float HeightOffset;
@@ -17,15 +17,16 @@ namespace AfterTheFire
         public float PerlinNoiseScale;
         public float PerlinNoiseAmplitude;
         public float PerlinNoiseOffset;
+        public Unity.Collections.FixedList128Bytes<SnowDrift> Drifts;
+    }
 
-        /// How deep the ball can dig.
-        public float SnowDepth;
-
-        /// How far ahead of the ball the snow gives way, in fixed steps.
-        public float LookAheadSteps;
-
-        /// The visible snow trails the collision snow by this many steps, which hides jitter.
-        public int RenderLag;
+    /// Snow that the wind has piled up against an island. A way up where the cliffs are too high to jump.
+    public struct SnowDrift
+    {
+        public float2 Foot;
+        public float2 Top;
+        public float Height;
+        public float Width;
     }
 
     /// Entity prefabs and limits for the endless world.
@@ -58,29 +59,16 @@ namespace AfterTheFire
         public Entity Log;
     }
 
-    /// Movement tuning, copied from the PlayerData asset.
+    /// Movement tuning, copied from the PlayerData asset, and the skills the player has learned.
     public struct BallSettings : IComponentData
     {
-        public float ShiftBoost, Speed, StartBoost, MinSpeed;
-        public float InAirDrag, OnIceDrag, HighSpeedDrag, HighSpeedDragThreshold, BoostDrag, MovingDrag, StillDrag;
-        public float Gravity, GravityMultiplierBase, GravityMultiplierExponent, GravityMultiplierMax;
-        public float InitialJumpForce, JumpTime, JumpForce, JumpDirectionalPush, MinTimeBetweenJumps, CoyoteTime;
-        public float IceMovementMultiplier, IceMinRandomMotion, IceMaxRandomMotion;
-        public float TreeHitStunTime, HitTreeReturnForce;
-        public BlobAssetReference<SampledCurve> JumpCurve;
-    }
+        public float RollSpeed, SprintSpeed, BuildSpeed, Acceleration, TurnAcceleration, Braking, AirAcceleration;
+        public float RiseGravity, FallGravity, JumpHeight, SlamJumpHeight, JumpBuffer, CoyoteTime, SlamSpeed;
+        public float HitStunTime, HitBounce;
 
-    /// An AnimationCurve sampled at even steps between 0 and 1, so Burst can read it.
-    public struct SampledCurve
-    {
-        public BlobArray<float> Samples;
-
-        public float Evaluate(float t)
-        {
-            var position = math.saturate(t) * (Samples.Length - 1);
-            var index = math.min((int) position, Samples.Length - 2);
-            return math.lerp(Samples[index], Samples[index + 1], position - index);
-        }
+        public float MaxScale;
+        public bool CanSlam;
+        public bool CanThrow;
     }
 
     // ---- Snow -----------------------------------------------------------------------------------
@@ -89,41 +77,6 @@ namespace AfterTheFire
     {
         public int2 Cell;
         public BatchMeshID Mesh;
-    }
-
-    /// Current height of each vertex. This is what the ball collides with.
-    [InternalBufferCapacity(0)]
-    public struct SnowHeight : IBufferElementData
-    {
-        public float Value;
-    }
-
-    /// Height of each vertex before the ball dug into it.
-    [InternalBufferCapacity(0)]
-    public struct SnowOriginalHeight : IBufferElementData
-    {
-        public float Value;
-    }
-
-    /// Ring of recent height snapshots waiting to be shown.
-    [InternalBufferCapacity(0)]
-    public struct SnowSnapshot : IBufferElementData
-    {
-        public float Value;
-    }
-
-    public struct SnowSnapshotState : IComponentData
-    {
-        public int First;
-        public int Count;
-
-        /// The ball has left, so show what's queued without waiting for more.
-        public bool Draining;
-    }
-
-    /// Enabled while the tile's visible mesh is out of date.
-    public struct SnowMeshDirty : IComponentData, IEnableableComponent
-    {
     }
 
     /// Owns the tile's collider blob so it is freed with the tile.
@@ -145,6 +98,9 @@ namespace AfterTheFire
     {
         public PlayerMode Mode;
         public bool InIntro;
+
+        /// Someone is talking to the player, who waits.
+        public bool Busy;
         public double LastTurnedToBall;
         public double LastStartedWalking;
     }
@@ -176,29 +132,44 @@ namespace AfterTheFire
         public GroundType Type;
         public bool Touching;
         public bool WasTouching;
+
+        /// True during the step in which the ball comes down.
+        public bool Landed;
+
+        /// Speed into the ground when the ball came down.
+        public float Impact;
+
+        /// Distance between the ball and the surface. Negative when it is pressed in.
+        public float Gap;
+        public float3 Normal;
         public double LeftAt;
         public double JumpedAt;
     }
 
     public struct Ball : IComponentData
     {
-        public bool Moving;
-        public bool JumpHeld;
-        public bool JumpStarted;
-        public bool MaxSizeReached;
         public bool Visible;
-        public float MoveTime;
-        public float BoostTime;
-        public float StopDelay;
-        public float StunTime;
+        public bool Jumping;
+
+        /// Diving towards the ground.
+        public bool Slamming;
+        public double SlammedAt;
         public double JumpRequestedAt;
+        public double ThrewAt;
+        public float StunTime;
         public float StartScale;
+
+        /// Cubic metres of loose snow rolled up in the ball.
+        public float Snow;
+
+        /// How much of the ramp under construction there was snow for. The ball waits for the rest.
+        public float BuildPace;
+
+        /// 0 for a bare ball, 1 at full size. Follows from Snow.
+        public float Growth;
 
         /// Velocity going into the physics step, for judging how hard a hit was.
         public float3 IncomingVelocity;
-
-        /// 0 for a bare ball, 1 at full size.
-        public float Growth;
         public Random Random;
     }
 
@@ -343,7 +314,11 @@ namespace AfterTheFire
         ItemCollected,
         IslandFertile,
         IslandGreen,
-        TreePlanted
+        TreePlanted,
+        Jumped,
+        Slammed,
+        SnowballThrown,
+        SnowballLanded
     }
 
     /// Something the presentation layer should show or play. Lives on the player entity.

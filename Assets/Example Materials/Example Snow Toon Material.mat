@@ -118,7 +118,7 @@ Material:
     - _GlossyReflections: 0
     - _LightColorContribution: 1
     - _Metallic: 0
-    - _Occlusion: 1
+    - _Occlusion: 0.3
     - _OcclusionStrength: 1
     - _QueueControl: -1
     - _QueueOffset: 0

@@ -1,45 +1,41 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace DeformationSnow
 {
+    /// How the ball moves. Speeds are in metres per second.
     [CreateAssetMenu(fileName = "PlayerData", menuName = "PlayerData", order = 0)]
     public class PlayerData : ScriptableObject
     {
-        public float shiftBoost = 100f;
-        public float speed = 1400f;
-        public float startBoost = 2500f;
-        public float minSpeed = 9f;
-        
-        // Draft - in prio order from top to bottom
-        public float inAirDrag = 1f;
-        public float onIceDrag = 0f;
-        public float highSpeedDragVelocityThreshold = 10f;
-        public float highSpeedDrag = 2f;
-        public float boostDrag = 2f;
-        public float movingDrag = 2f;
-        public float stillDrag = 0.1f;
-        
-        // In Air Effects
-        public float gravity = 200f;
-        public float gravityMultiplierBase = 4f;
-        public float gravityMultiplierGrowthExponent = 1.5f;
-        public float gravityMultiplierMax = 10f;
-        
-        // Jump
-        public float initialJumpForce = 20f;
-        public float jumpTime = .3f;
-        public float jumpForce = 200f;
-        public AnimationCurve jumpForceOverTime;
-        public float jumpDirectionalPush = 5f;
-        public float minTimeBetweenJumps = .35f;
-        public float coyoteTime = .5f;
-        
-        // Ice
-        public float onIceMovementMultiplier = .4f;
-        public float onIceMinRandomMotion = 100f;
-        public float onIceMaxRandomMotion = 2000f;
-        
-        public float treeHitStunTime = 2f;
-        public float hitTreeReturnForceMultiplier = 1.5f;
+        [Header("Rolling")]
+        public float rollSpeed = 10f;
+        public float sprintSpeed = 15.5f;
+        [Tooltip("While laying snow.")]
+        public float buildSpeed = 5f;
+        public float acceleration = 26f;
+        [Tooltip("Used when turning and reversing.")]
+        public float turnAcceleration = 48f;
+        public float braking = 15f;
+
+        [Header("In the air")]
+        public float airAcceleration = 16f;
+        [Tooltip("While rising with the jump button held.")]
+        public float riseGravity = 30f;
+        public float fallGravity = 46f;
+        public float jumpHeight = 4.5f;
+        [Tooltip("When jumping right out of a slam.")]
+        public float slamJumpHeight = 9f;
+        [Tooltip("A jump pressed this long before landing still counts.")]
+        public float jumpBuffer = .14f;
+        [Tooltip("A jump pressed this long after rolling off an edge still counts.")]
+        public float coyoteTime = .14f;
+        public float slamSpeed = 38f;
+
+        [Header("Hitting trees and signs")]
+        public float hitStunTime = .22f;
+        public float hitBounce = .55f;
+
+        [Header("Size")]
+        [Tooltip("Diameter of a full ball before anyone has taught the player to go bigger.")]
+        public float maxScale = 2f;
     }
 }

@@ -67,7 +67,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 662ea544239f2a9478a24522cc759311, type: 2}
+  - {fileID: 2100000, guid: f6d8695e3bde640d4add8656c0556761, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -408,7 +408,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 662ea544239f2a9478a24522cc759311, type: 2}
+  - {fileID: 2100000, guid: f6d8695e3bde640d4add8656c0556761, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -2844,7 +2844,6 @@ MonoBehaviour:
   data: {fileID: 11400000, guid: 95b667503499d8a42a0b4522a00df2d8, type: 2}
   snowParticles: {fileID: 605548265613843310}
   groundCollisionParticles: {fileID: 4028223291079337957}
-  _impulseSource: {fileID: 4498534986170240606}
   movementSfx: {fileID: 7432404121817736292}
 --- !u!82 &7432404121817736292
 AudioSource:

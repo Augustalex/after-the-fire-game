@@ -1,6 +1,5 @@
 using AfterTheFire;
 using DeformationSnow;
-using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
 using UnityEngine;
@@ -11,20 +10,14 @@ public class PlayerBallEffects : MonoBehaviour
     public PlayerData data;
     public ParticleSystem snowParticles;
     public GameObject groundCollisionParticles;
-    public Unity.Cinemachine.CinemachineImpulseSource _impulseSource;
     public AudioSource movementSfx;
-
-    private EntityQuery _settings;
-
-    private void Start() => _settings = GameWorld.Entities.CreateEntityQuery(typeof(BallSettings));
 
     private void Update()
     {
         if (!GameWorld.IsAlive) return;
 
         var releasing = GameWorld.GetPlayer<PlayerInput>().Release > 0f;
-        var onSnow = GameWorld.GetPlayer<Ground>().IsOn(GroundType.Snow,
-            World.DefaultGameObjectInjectionWorld.Time.ElapsedTime, _settings.GetSingleton<BallSettings>());
+        var onSnow = GameWorld.GetPlayer<Ground>().IsOn(GroundType.Snow);
         var showTrail = onSnow || releasing && GameWorld.GetPlayer<Ball>().Growth > .01f;
         var speed = math.length(GameWorld.GetPlayer<PhysicsVelocity>().Linear);
 
@@ -35,11 +28,10 @@ public class PlayerBallEffects : MonoBehaviour
         movementSfx.pitch = Mathf.Clamp(speed * .05f, .5f, 1f);
     }
 
-    public void Shake() => _impulseSource.GenerateImpulse();
-
-    public void Burst(Vector3 position)
+    public void Burst(Vector3 position, float size = 1f)
     {
         var burst = Instantiate(groundCollisionParticles, position, Quaternion.identity);
+        burst.transform.localScale *= size;
         Destroy(burst, 5f);
     }
 }

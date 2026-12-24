@@ -20,8 +20,13 @@ using SphereCollider = Unity.Physics.SphereCollider;
 public class ProceduralLandscapeGenerator : MonoBehaviour
 {
     private const float FixedStep = 1f / 60f;
-    private const int JumpCurveSamples = 64;
     private const float IceSurface = -4f;
+
+    /// The Gallery has cliffs all around, and the only bridge is broken.
+    public static readonly SnowDrift GalleryDrift = new()
+    {
+        Foot = new float2(-128f, 128f), Top = new float2(-102.5f, 131.5f), Height = 5.6f, Width = 7f
+    };
 
     public GenerationData generationData;
     public GameObject wildNpcTemplate;
@@ -34,12 +39,11 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
     [Tooltip("Snow tiles of 10 m to keep in every direction around the player.")]
     public int viewDistance = 8;
 
-    [Tooltip("0 gives a new world every time.")]
+    [Tooltip("0 gives a new world every time a new game starts.")]
     public uint seed;
 
     private EntityManager _entities;
     private EntityConverter _converter;
-    private BlobAssetReference<SampledCurve> _jumpCurve;
     private SnowSettings _snow;
     private readonly List<Entity> _owned = new();
 
@@ -53,6 +57,12 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
         _converter = new EntityConverter(_entities);
         world.GetExistingSystemManaged<FixedStepSimulationSystemGroup>().Timestep = FixedStep;
 
+        SaveGame.Load();
+        if (SaveGame.Loaded != null) seed = SaveGame.Loaded.seed;
+        if (seed == 0) seed = (uint) UnityEngine.Random.Range(1, int.MaxValue);
+        SaveGame.Seed = seed;
+        SaveGame.RestoreSnow(world.GetExistingSystemManaged<WorldStreamingSystem>());
+
         CreateSettings();
         CreatePlayer(FindFirstObjectByType<PlayerModeController>());
         CreateWorldPrefabs();
@@ -64,17 +74,21 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
     {
         GameWorld.Player = Entity.Null;
         ZoneProxy.Clear();
-        if (World.DefaultGameObjectInjectionWorld is not {IsCreated: true}) return;
+        if (World.DefaultGameObjectInjectionWorld is not {IsCreated: true} world) return;
 
+        world.GetExistingSystemManaged<WorldStreamingSystem>()?.Clear();
         _entities.CompleteAllTrackedJobs();
         using var bodies = _entities.CreateEntityQuery(new EntityQueryDesc
         {
-            All = new ComponentType[] {typeof(Surface)}, Options = EntityQueryOptions.IncludePrefab
+            Any = new ComponentType[] {typeof(Surface), typeof(Zone)}, Options = EntityQueryOptions.IncludePrefab
         }).ToEntityArray(Allocator.Temp);
         foreach (var entity in _owned.Concat(bodies))
             if (_entities.Exists(entity))
                 _entities.DestroyEntity(entity);
-        _jumpCurve.Dispose();
+
+        // The next game must not look for collisions with things that are gone.
+        world.GetExistingSystem<Unity.Physics.Systems.BuildPhysicsWorld>().Update(world.Unmanaged);
+        _entities.CompleteAllTrackedJobs();
         _converter.Dispose();
     }
 
@@ -82,18 +96,15 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
 
     private void CreateSettings()
     {
-        var snow = terrainTemplate.GetComponentInChildren<ProceduralSnow>();
         _snow = new SnowSettings
         {
             HeightOffset = generationData.heightOffset,
             CellNoiseScale = generationData.cellNoiseScale,
             PerlinNoiseScale = generationData.perlinNoiseScale,
             PerlinNoiseAmplitude = generationData.perlinNoiseAmplitude,
-            PerlinNoiseOffset = generationData.perlinNoiseOffset,
-            SnowDepth = snow.snowHeight,
-            LookAheadSteps = snow.snowDeformationData.interpolationVelocityMultiplier,
-            RenderLag = snow.snowDeformationData.renderFrameLag
+            PerlinNoiseOffset = generationData.perlinNoiseOffset
         };
+        _snow.Drifts.Add(GalleryDrift);
         AddSingleton(_snow);
 
         var step = PhysicsStep.Default;
@@ -110,33 +121,14 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
         return entity;
     }
 
-    private BallSettings CreateBallSettings(PlayerData data)
+    private static BallSettings CreateBallSettings(PlayerData data) => new BallSettings
     {
-        using var builder = new BlobBuilder(Allocator.Temp);
-        ref var curve = ref builder.ConstructRoot<SampledCurve>();
-        var samples = builder.Allocate(ref curve.Samples, JumpCurveSamples);
-        for (var i = 0; i < JumpCurveSamples; i++)
-            samples[i] = data.jumpForceOverTime.Evaluate(i / (JumpCurveSamples - 1f));
-        _jumpCurve = builder.CreateBlobAssetReference<SampledCurve>(Allocator.Persistent);
-
-        return new BallSettings
-        {
-            ShiftBoost = data.shiftBoost, Speed = data.speed, StartBoost = data.startBoost, MinSpeed = data.minSpeed,
-            InAirDrag = data.inAirDrag, OnIceDrag = data.onIceDrag, HighSpeedDrag = data.highSpeedDrag,
-            HighSpeedDragThreshold = data.highSpeedDragVelocityThreshold, BoostDrag = data.boostDrag,
-            MovingDrag = data.movingDrag, StillDrag = data.stillDrag,
-            Gravity = data.gravity, GravityMultiplierBase = data.gravityMultiplierBase,
-            GravityMultiplierExponent = data.gravityMultiplierGrowthExponent,
-            GravityMultiplierMax = data.gravityMultiplierMax,
-            InitialJumpForce = data.initialJumpForce, JumpTime = data.jumpTime, JumpForce = data.jumpForce,
-            JumpDirectionalPush = data.jumpDirectionalPush, MinTimeBetweenJumps = data.minTimeBetweenJumps,
-            CoyoteTime = data.coyoteTime,
-            IceMovementMultiplier = data.onIceMovementMultiplier, IceMinRandomMotion = data.onIceMinRandomMotion,
-            IceMaxRandomMotion = data.onIceMaxRandomMotion,
-            TreeHitStunTime = data.treeHitStunTime, HitTreeReturnForce = data.hitTreeReturnForceMultiplier,
-            JumpCurve = _jumpCurve
-        };
-    }
+        RollSpeed = data.rollSpeed, SprintSpeed = data.sprintSpeed, BuildSpeed = data.buildSpeed, Acceleration = data.acceleration,
+        TurnAcceleration = data.turnAcceleration, Braking = data.braking, AirAcceleration = data.airAcceleration,
+        RiseGravity = data.riseGravity, FallGravity = data.fallGravity, JumpHeight = data.jumpHeight,
+        SlamJumpHeight = data.slamJumpHeight, JumpBuffer = data.jumpBuffer, CoyoteTime = data.coyoteTime,
+        SlamSpeed = data.slamSpeed, HitStunTime = data.hitStunTime, HitBounce = data.hitBounce, MaxScale = data.maxScale
+    };
 
     // ---- Player ---------------------------------------------------------------------------------
 
@@ -145,13 +137,21 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
         AddSingleton(CreateBallSettings(view.ballRoot.GetComponent<PlayerBallEffects>().data));
 
         var material = PhysicsMaterial.Default;
-        material.Friction = .6f;
-        material.FrictionCombinePolicy = PhysicsMaterial.CombinePolicy.ArithmeticMean;
+        // BallMoveSystem decides how the ball grips, so contacts only have to stop it.
+        material.Friction = 0f;
+        material.FrictionCombinePolicy = PhysicsMaterial.CombinePolicy.Minimum;
         material.CollisionResponse = CollisionResponsePolicy.CollideRaiseCollisionEvents;
         var collider = _converter.Keep(SphereCollider.Create(new SphereGeometry {Radius = GroundCheckSystem.BallRadius},
             Layers.Filter(Layers.Player), material));
 
         var start = view.ballRoot.transform;
+        var introLength = PlayerModeController.IntroLength;
+        if (SaveGame.Loaded is { } saved)
+        {
+            start.position = saved.position + Vector3.up * .5f;
+            introLength = .2f;
+        }
+
         var player = _entities.CreateEntity();
         _entities.SetName(player, "Player");
         _entities.AddSharedComponent(player, new PhysicsWorldIndex());
@@ -161,27 +161,33 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
         _entities.AddComponentData(player, new PhysicsCollider {Value = collider});
         _entities.AddComponentData(player, new BallCollider {Value = collider});
         _entities.AddComponentData(player, new Surface {Kind = SurfaceKind.Player});
-        _converter.MakeDynamic(player, 1f, .01f);
+        _converter.MakeDynamic(player, 1f, 0f);
+        _entities.AddComponentData(player, new PhysicsGravityFactor {Value = 0f});
+        _entities.SetComponentData(player, new PhysicsDamping());
 
         _entities.AddComponentData(player, new Player {Mode = PlayerMode.Ball, InIntro = view.intro});
         _entities.AddComponentData(player, new Intro
-            {Length = PlayerModeController.IntroLength, TimeLeft = PlayerModeController.IntroLength});
+            {Length = introLength, TimeLeft = introLength});
         _entities.AddComponentData(player, new PlayerInput());
-        _entities.AddComponentData(player, new Ground());
+        _entities.AddComponentData(player, new Ground {Normal = math.up(), JumpedAt = -10d, LeftAt = -20d});
         _entities.AddComponentData(player, new AfterTheFire.Inventory());
         _entities.AddComponentData(player, new Ball
-            {StartScale = start.localScale.x, Random = Unity.Mathematics.Random.CreateFromIndex(NextSeed())});
+            {StartScale = start.localScale.x, JumpRequestedAt = -10d, Random = Unity.Mathematics.Random.CreateFromIndex(NextSeed())});
         _entities.AddComponentData(player, new Hog
             {Position = start.position, Rotation = start.rotation, Radius = .28f, Center = new float3(0f, .93f, 0f)});
         _entities.AddBuffer<GameEvent>(player);
         _entities.AddBuffer<ZoneEvent>(player);
         _entities.AddBuffer<BallContact>(player);
+        _entities.AddBuffer<SnowStamp>(player);
+        _entities.AddBuffer<Splash>(player);
 
         _owned.Add(player);
         GameWorld.Player = player;
+        AddSingleton(new SnowballPrefab {Value = CreateSnowball(view.GetComponentInChildren<PlayerFakeBall>())});
     }
 
-    private uint NextSeed() => seed != 0 ? seed : (uint) UnityEngine.Random.Range(1, int.MaxValue);
+    private uint _seedsUsed;
+    private uint NextSeed() => math.hash(new uint2(seed, _seedsUsed++));
 
     // ---- Prefabs --------------------------------------------------------------------------------
 
@@ -196,7 +202,7 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
             SnowTile = CreateSnowTile(), IceTile = ice,
             WaySign = ConvertSign(waySignTemplate, true),
             WildNpc = ConvertWildNpc(wildNpcTemplate),
-            ViewDistance = viewDistance, MaxTilesPerFrame = 24, Seed = NextSeed()
+            ViewDistance = viewDistance, MaxTilesPerFrame = 24, Seed = seed
         });
 
         var trees = forest.treeTemplates.Select(t => ConvertTree(t, true)).ToArray();
@@ -232,11 +238,6 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
         _entities.AddComponentData(tile, new PhysicsCollider());
         _entities.AddComponentData(tile, new Surface {Kind = SurfaceKind.Snow});
         _entities.AddComponentData(tile, new SnowTile());
-        _entities.AddComponentData(tile, new SnowSnapshotState());
-        _entities.AddComponentData(tile, new SnowMeshDirty());
-        _entities.AddBuffer<SnowHeight>(tile);
-        _entities.AddBuffer<SnowOriginalHeight>(tile);
-        _entities.AddBuffer<SnowSnapshot>(tile);
         if (graphics != null)
         {
             // Streaming gives every tile its own mesh. This one only makes the prefab complete.
@@ -249,6 +250,23 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
 
         _entities.AddComponent<Prefab>(tile);
         return tile;
+    }
+
+    private Entity CreateSnowball(PlayerFakeBall view)
+    {
+        var snowball = _entities.CreateEntity();
+        _entities.AddComponentData(snowball, LocalTransform.Identity);
+        _entities.AddComponentData(snowball, new LocalToWorld {Value = float4x4.identity});
+        _entities.AddComponentData(snowball, new Snowball());
+        var renderer = view.GetComponent<MeshRenderer>();
+        var graphics = World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<EntitiesGraphicsSystem>();
+        if (graphics != null)
+            RenderMeshUtility.AddComponents(snowball, _entities, new RenderMeshDescription(renderer),
+                new MaterialMeshInfo(graphics.RegisterMaterial(renderer.sharedMaterial),
+                    graphics.RegisterMesh(view.GetComponent<MeshFilter>().sharedMesh)));
+        _entities.AddComponent<Prefab>(snowball);
+        _owned.Add(snowball);
+        return snowball;
     }
 
     private Entity ConvertTree(GameObject source, bool isPrefab)

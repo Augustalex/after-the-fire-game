@@ -17,7 +17,6 @@ public class Island : MonoBehaviour
 
     private void OnEnable()
     {
-        npc.island = this;
         islandMesh.material = fireMaterial;
         successObjects.SetActive(false);
     }
@@ -25,7 +24,7 @@ public class Island : MonoBehaviour
     public void ShowFertile()
     {
         islandMesh.material = ashMaterial;
-        npc.OnPart1Complete();
+        npc.ComeOut();
     }
 
     public void ShowGreen()
@@ -34,7 +33,7 @@ public class Island : MonoBehaviour
         islandMesh.material = grassMaterial;
     }
 
-    public int TreesGrown() => GameWorld.Entities.GetComponentData<AfterTheFire.Island>(Entity).TreesPlanted;
+    public AfterTheFire.Island State => GameWorld.Entities.GetComponentData<AfterTheFire.Island>(Entity);
 
-    public int GetNumberOfReceivedBeetles() => npc.GetNumberOfCompletedQuests();
+    public int GetNumberOfReceivedBeetles() => npc.HasGivenBeetle ? 1 : 0;
 }

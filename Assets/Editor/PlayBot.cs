@@ -1,0 +1,571 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using AfterTheFire;
+using NUnit.Framework;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Physics;
+using Unity.Transforms;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.TestTools;
+using IslandView = Island;
+using Items = AfterTheFire.Inventory;
+using PlayerInput = AfterTheFire.PlayerInput;
+
+/// Plays the game for the tests. It uses the same keys as a player wherever the test is about whether something can be
+/// done, and takes short cuts for getting around.
+public static class PlayBot
+{
+    public static EntityManager Entities => GameWorld.Entities;
+    public static float3 Position => GameWorld.GetPlayer<LocalTransform>().Position;
+    public static float3 Velocity => GameWorld.GetPlayer<PhysicsVelocity>().Linear;
+    private static bool IsBall => GameWorld.GetPlayer<Player>().Mode == PlayerMode.Ball;
+    private static BallSettings Settings => Entities.CreateEntityQuery(typeof(BallSettings)).GetSingleton<BallSettings>();
+
+    // ---- Starting -------------------------------------------------------------------------------
+
+    /// Opens the scene with a saved game of our own, or a new game.
+    public static void OpenGame(SaveGame start)
+    {
+        LogAssert.ignoreFailingMessages = true;
+        SaveGame.Folder = Path.GetFullPath("Temp/TestSave");
+        if (Directory.Exists(SaveGame.Folder)) Directory.Delete(SaveGame.Folder, true);
+        Directory.CreateDirectory(SaveGame.Folder);
+        if (start != null) File.WriteAllText(Path.Combine(SaveGame.Folder, "story.json"), JsonUtility.ToJson(start));
+        EditorSceneManager.OpenScene("Assets/Scenes/_Main.unity");
+        UnityEngine.Object.FindFirstObjectByType<ProceduralLandscapeGenerator>().seed = 7;
+    }
+
+    public static IEnumerator WaitForStart()
+    {
+        Time.captureFramerate = 60;
+        Dialogue.AutoAdvance = true;
+        yield return WaitFor(() => GameWorld.IsAlive && Story.Instance.IsReady, 12f, "the game to start");
+    }
+
+    public static void CloseGame()
+    {
+        Time.captureFramerate = 0;
+        SaveGame.Finish();
+    }
+
+    /// The game saves when it closes, so only point back to the real saved game after that.
+    public static void ForgetSaveFolder() => UnityEditor.SessionState.EraseString("After the Fire save folder");
+
+    // ---- Waiting --------------------------------------------------------------------------------
+
+    public static IEnumerator Seconds(float seconds)
+    {
+        var end = Time.time + seconds;
+        while (Time.time < end) yield return null;
+    }
+
+    public static IEnumerator WaitFor(Func<bool> condition, float seconds, string what)
+    {
+        var end = Time.time + seconds;
+        while (!condition())
+        {
+            if (Time.time > end) Assert.Fail($"Waited {seconds} s for {what}");
+            yield return null;
+        }
+    }
+
+    // ---- Keys and shortcuts ---------------------------------------------------------------------
+
+    public delegate void Edit<T>(ref T value);
+
+    public static T With<T>(T value, Edit<T> edit)
+    {
+        edit(ref value);
+        return value;
+    }
+
+    public static void Press(Edit<PlayerInput> edit) => GameWorld.SetPlayer(With(GameWorld.GetPlayer<PlayerInput>(), edit));
+    private static void LetGo() => GameWorld.SetPlayer(new PlayerInput());
+
+    public static void Give(Edit<Items> edit) => GameWorld.SetPlayer(With(GameWorld.GetPlayer<Items>(), edit));
+
+    public static int Count<T>() => Entities.CreateEntityQuery(typeof(T), typeof(LocalTransform)).CalculateEntityCount();
+
+    public static Entity First<T>()
+    {
+        using var all = Entities.CreateEntityQuery(typeof(T), typeof(LocalTransform)).ToEntityArray(Allocator.Temp);
+        return all[0];
+    }
+
+    public static IEnumerator BecomeBall()
+    {
+        yield return WaitFor(() => !GameWorld.GetPlayer<Player>().Busy, 60f, "the conversation to end");
+        if (IsBall) yield break;
+        Press((ref PlayerInput i) => i.SprintPressed = true);
+        yield return WaitFor(() => IsBall, 1f, "the hedgehog to roll up");
+    }
+
+    public static void MoveBall(float3 position, float3 velocity, float scale)
+    {
+        GameWorld.SetPlayer(LocalTransform.FromPositionRotationScale(position, quaternion.identity, scale));
+        GameWorld.SetPlayer(new PhysicsVelocity {Linear = velocity});
+        GameWorld.SetPlayer(With(GameWorld.GetPlayer<Ball>(), (ref Ball b) =>
+        {
+            b.StunTime = 0f;
+            b.Snow = BallSize.SnowForScale(scale, b.StartScale);
+            b.Growth = BallSize.Progress(scale, b.StartScale, Settings.MaxScale);
+        }));
+    }
+
+    /// Puts a ball on the snow and waits until the world around it has loaded.
+    private static IEnumerator BallAt(Vector3 place, float scale, float above = 0f)
+    {
+        yield return BecomeBall();
+        var ground = Props.Ground(place.x, place.z);
+        MoveBall(ground + Vector3.up * (scale * .5f + 3f), default, scale);
+        yield return WaitForSnow(place);
+        ground = Props.Ground(place.x, place.z);
+        MoveBall(ground + Vector3.up * (scale * .5f + .05f + above), default, scale);
+        yield return null;
+    }
+
+    private static IEnumerator WaitForSnow(Vector3 place)
+    {
+        var landscape = UnityEngine.Object.FindFirstObjectByType<ProceduralLandscapeGenerator>();
+        yield return null;
+        yield return null;
+        yield return WaitFor(() => landscape.IsReady() && GameWorld.Snow.IsLoaded(new float2(place.x, place.z)), 5f,
+            "the snow to load");
+    }
+
+    public static IEnumerator HitWith(Entity target, float scale)
+    {
+        var position = Entities.GetComponentData<LocalTransform>(target).Position;
+        MoveBall(position + new float3(2.5f, 1.5f, 0f), new float3(-15f, 0f, 0f), scale);
+        yield return Seconds(.5f);
+    }
+
+    /// Moves the ball far away first, so that entering counts as a new visit.
+    public static IEnumerator EnterZone(Entity entity, float scale)
+    {
+        yield return BecomeBall();
+        MoveBall(new float3(0f, 60f, 0f), default, scale);
+        yield return Seconds(.1f);
+        MoveBall(Entities.GetComponentData<Zone>(entity).Center, default, scale);
+        yield return Seconds(.1f);
+    }
+
+    public static IEnumerator StandAt(Vector3 position)
+    {
+        LetGo();
+        if (IsBall)
+        {
+            GameWorld.SetPlayer(With(GameWorld.GetPlayer<Ground>(), (ref Ground g) => g.Touching = true));
+            Press((ref PlayerInput i) => i.SwitchModePressed = true);
+            yield return WaitFor(() => !IsBall, 1f, "the ball to unroll");
+        }
+
+        GameWorld.SetPlayer(With(GameWorld.GetPlayer<Hog>(), (ref Hog h) =>
+        {
+            h.Position = position;
+            h.VerticalSpeed = 0f;
+        }));
+        yield return Seconds(.5f);
+    }
+
+    /// Just above the snow, away from the islands and in line with the start.
+    public static float3 OnSnow()
+    {
+        var physics = Entities.CreateEntityQuery(typeof(PhysicsWorldSingleton)).GetSingleton<PhysicsWorldSingleton>();
+        var above = new float3(Position.x, 60f, Position.z - 45f);
+        Assert.IsTrue(physics.CastRay(new RaycastInput {Start = above, End = above - new float3(0f, 80f, 0f),
+            Filter = Layers.Query(Layers.Terrain)}, out var hit), "There should be snow around the start");
+        return hit.Position + new float3(0f, .6f, 0f);
+    }
+
+    /// A spot on the island itself. On top of the NPC doesn't count as standing on the island.
+    private static Vector3 GroundBeside(Transform npc)
+    {
+        var physics = Entities.CreateEntityQuery(typeof(PhysicsWorldSingleton)).GetSingleton<PhysicsWorldSingleton>();
+        for (var angle = 0; angle < 360; angle += 30)
+        {
+            var above = npc.position + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * 2f + Vector3.up * 2f;
+            if (physics.CastRay(new RaycastInput {Start = above, End = above + Vector3.down * 4f,
+                    Filter = Layers.Query(~Layers.Player)}, out var hit) && Entities.HasComponent<IslandPart>(hit.Entity))
+                return (Vector3) hit.Position + Vector3.up * .2f;
+        }
+
+        Assert.Fail($"No free ground beside {npc.name}");
+        return default;
+    }
+
+    public static IEnumerator CollectAll()
+    {
+        for (var tries = 0; tries < 20 && Count<Item>() > 0; tries++)
+        {
+            MoveBall(Entities.GetComponentData<LocalTransform>(First<Item>()).Position + new float3(0f, .8f, 0f),
+                new float3(0f, -3f, 0f), .5f);
+            yield return Seconds(.4f);
+        }
+    }
+
+    // ---- Driving --------------------------------------------------------------------------------
+
+    /// Steers towards a place at full speed. Jumps and swerves when something is in the way.
+    private static IEnumerator DriveTo(Func<Vector3> place, Func<bool> arrived, float seconds, string what,
+        bool sprint = true)
+    {
+        var end = Time.time + seconds;
+        var stuck = 0f;
+        var swerve = 0f;
+        var retreat = 0f;
+        var obstacle = new float3(0f, 1000f, 1000f);
+        while (!arrived())
+        {
+            if (Time.time > end)
+                Assert.Fail($"Couldn't drive to {what} in {seconds} s. Stopped at {Position}, {place()} is the goal");
+            var way = place() - (Vector3) Position;
+            stuck = math.length(Velocity.xz) < 1.5f && retreat <= 0f ? stuck + Time.deltaTime : 0f;
+            if (stuck > .3f)
+            {
+                // Backs off for a run-up, a little further to the side every time.
+                stuck = 0f;
+                retreat = .7f;
+                obstacle = Position;
+                swerve = swerve > 0f ? -swerve - .3f : -swerve + .3f;
+            }
+
+            retreat -= Time.deltaTime;
+            var toObstacle = Flat((Vector3) (Position - obstacle));
+            var jump = retreat <= 0f && toObstacle < 4f && toObstacle > .3f ||
+                       place().y - Position.y > 1.3f && Flat(way) < 6f && GameWorld.GetPlayer<Ground>().Touching;
+            if (retreat <= 0f && toObstacle > 8f) swerve = 0f;
+            var direction = Quaternion.Euler(0f, (retreat > 0f ? 180f : 0f) + (toObstacle < 8f ? swerve * 50f : 0f), 0f) *
+                            new Vector3(way.x, 0f, way.z).normalized;
+            Press((ref PlayerInput i) =>
+            {
+                i.Move = new float2(direction.x, direction.z);
+                i.Sprint = sprint;
+                i.JumpPressed |= jump;
+                i.Jump = jump;
+            });
+            yield return null;
+        }
+
+        LetGo();
+    }
+
+    // ---- Finding the way ------------------------------------------------------------------------
+
+    /// The gentlest way over the ground from the snow up to a place on an island.
+    public static System.Collections.Generic.List<Vector3> WayUp(Vector3 goal, float reach, out float steepest)
+    {
+        const float cell = 1f;
+        var side = Mathf.CeilToInt(reach / cell) * 2 + 1;
+        var ground = new Vector3[side * side];
+        var onIsland = new bool[side * side];
+        for (var i = 0; i < ground.Length; i++)
+        {
+            var x = goal.x + (i % side - side / 2) * cell;
+            var z = goal.z + (i / side - side / 2) * cell;
+            var snow = Story.NaturalGround(x, z);
+            onIsland[i] = Props.IslandBelow(x, z, out var height) && height > snow.y + .3f;
+            ground[i] = onIsland[i] ? new Vector3(x, height, z) : snow;
+        }
+
+        // Dijkstra from the goal down to the first snow. Steep steps cost a lot more than detours.
+        var cost = Enumerable.Repeat(float.MaxValue, ground.Length).ToArray();
+        var next = Enumerable.Repeat(-1, ground.Length).ToArray();
+        var queue = new System.Collections.Generic.SortedSet<(float cost, int cell)>();
+        var begin = side / 2 * side + side / 2;
+        cost[begin] = 0f;
+        queue.Add((0f, begin));
+        var end = -1;
+        while (queue.Count > 0)
+        {
+            var (so, at) = queue.Min;
+            queue.Remove((so, at));
+            if (!onIsland[at] && ground[at].y < -1.2f)
+            {
+                end = at;
+                break;
+            }
+
+            for (var dz = -1; dz <= 1; dz++)
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                var (x, z) = (at % side + dx, at / side + dz);
+                if (dx == 0 && dz == 0 || x < 0 || z < 0 || x >= side || z >= side) continue;
+                var to = z * side + x;
+                var slope = Slope(ground[to], ground[at]);
+                var total = so + 1f + Mathf.Pow(slope * 1.6f, 6f);
+                if (total >= cost[to]) continue;
+                queue.Remove((cost[to], to));
+                cost[to] = total;
+                next[to] = at;
+                queue.Add((total, to));
+            }
+        }
+
+        var way = new System.Collections.Generic.List<Vector3>();
+        steepest = 0f;
+        for (var at = end; at >= 0; at = next[at])
+        {
+            if (way.Count > 0) steepest = Mathf.Max(steepest, Slope(way[^1], ground[at]));
+            way.Add(ground[at]);
+        }
+
+        return way;
+    }
+
+    private static float Slope(Vector3 from, Vector3 to) => Mathf.Abs(to.y - from.y) / Flat(to - from);
+
+    /// Rolls all the way from the snow, without any short cuts.
+    public static IEnumerator ClimbTo(string who, Vector3 goal, float reach)
+    {
+        var way = WayUp(goal, reach, out var steepest);
+        Assert.Greater(way.Count, 0, $"There should be a way up to {who}");
+        Debug.Log($"TEST way to {who}: {way.Count} m, {goal.y - way[0].y:0} m up, steepest {steepest:0.00}");
+        var start = way[0] + new Vector3(way[0].x - way[2].x, 0f, way[0].z - way[2].z).normalized * 4f;
+        yield return BallAt(start, 1f);
+        var began = Time.time;
+        for (var i = 0; i < way.Count - 1; i++)
+        {
+            var to = way[i];
+            yield return DriveTo(() => to, () => Flat(to - (Vector3) Position) < 1.6f && to.y - Position.y < 1f, 12f,
+                $"{who} (at {i} of {way.Count} m)", false);
+        }
+
+        yield return DriveTo(() => goal, () => Vector3.Distance(Position, goal) < 3.5f, 8f, who, false);
+        Debug.Log($"TEST climbed to {who} in {Time.time - began:0.0} s");
+    }
+
+    // ---- Quests ---------------------------------------------------------------------------------
+
+    public static Quest Quest(string id) => Story.Instance.Quests.First(q => q.Id == id);
+
+    /// Does what the quest asks for until it is finished, or has got as far as it can by itself.
+    public static IEnumerator Finish(string id, int until = int.MaxValue)
+    {
+        var quest = Quest(id);
+        while (!quest.IsDone && quest.Finished < until)
+        {
+            var (step, number, start) = (quest.Current, quest.Finished, Time.time);
+            if (step is Until)
+            {
+                yield return Seconds(.2f);
+                if (quest.Current == step) yield break;
+                continue;
+            }
+
+            yield return Do(step);
+            LetGo();
+            yield return WaitFor(() => quest.Finished > number, 45f, $"{id} step {number} ({step.GetType().Name}: {step.Title})");
+            Debug.Log($"TEST {id} {number} {step.GetType().Name} took {Time.time - start:0.0} s: {step.Title}");
+        }
+    }
+
+    private static IEnumerator Do(Step step)
+    {
+        switch (step)
+        {
+            case Talk talk:
+                yield return WaitFor(() => !Story.Instance.InScene, 60f, "the scene to end");
+                yield return StandAt(new Vector3(0f, 80f, 0f));
+                yield return StandAt(talk.Who.Body.transform.position + Vector3.up);
+                break;
+            case PutOutFires:
+                yield return PutOut(IslandOf(step));
+                break;
+            case PlantTrees:
+                yield return Plant(IslandOf(step));
+                break;
+            case BringLogs logs:
+                Give((ref Items i) => i.Logs = logs.Amount);
+                yield return StandAt(logs.Place + Vector3.up);
+                break;
+            case GoTo go:
+                yield return StandAt(go.Place + Vector3.up);
+                break;
+            case GrowBall:
+                yield return BallAt(OnSnow(), .5f);
+                var away = (Vector3) Position + Vector3.back * 300f;
+                yield return DriveTo(() => away, () => !step.Equals(null) && GameWorld.GetPlayer<Ball>().Growth > .7f, 15f, "grow");
+                break;
+            case DigUp dig:
+                yield return Dig(dig);
+                break;
+            case BuildUp build:
+                yield return Build(build);
+                break;
+            case Draw draw:
+                // Really draws, stroke by stroke. A long way to the next dot means that a new stroke begins.
+                for (var i = 0; i < draw.Dots.Length; i++)
+                {
+                    var dot = draw.Dots[i];
+                    if (i == 0 || Vector3.Distance(dot, draw.Dots[i - 1]) > 5f) yield return BallAt(dot, 1.2f);
+                    yield return DriveTo(() => dot, () => Flat(dot - (Vector3) Position) < 1.8f, 6f, $"dot {i}", false);
+                }
+
+                break;
+            case LeaveBall leave:
+                yield return BallAt(leave.Place, Settings.MaxScale);
+                break;
+            case Race race:
+                yield return BallAt(race.Gates[0] - (race.Gates[1] - race.Gates[0]).normalized * 12f, 1.5f);
+                yield return DriveTo(() => race.Gates[Mathf.Min(race.Next, race.Gates.Length - 1)],
+                    () => race.Next == race.Gates.Length, 60f, "the last gate");
+                Debug.Log("TEST race: " + race.Progress);
+                break;
+            case HitTargets hit:
+                foreach (var target in hit.Targets) yield return Throw(target);
+                break;
+            case JumpThrough jump:
+                yield return Leap(jump.Hoop, () => Story.Instance.Quests.All(q => q.Current != step));
+                break;
+            case ApproachSlowly approach:
+                yield return BallAt(approach.Current + Vector3.back * 2f, 1f);
+                break;
+            case CarryEmber carry:
+                yield return BallAt(carry.From + (carry.To - carry.From).normalized * 2f, Settings.MaxScale);
+                yield return WaitFor(() => carry.Carrying, 6f, "Ember to get in");
+                var finished = false;
+                yield return DriveTo(() => carry.To, () => finished |= Vector3.Distance(Position, carry.To) < 4.2f, 45f, "the hearth");
+                break;
+            case FillPot:
+                yield return StandAt(Pot.Instance.transform.position + Vector3.up * 1.5f);
+                break;
+        }
+    }
+
+    private static float Flat(Vector3 way) => new Vector2(way.x, way.z).magnitude;
+
+    private static IslandView IslandOf(Step step) => step switch
+    {
+        PutOutFires fires => fires.Island,
+        PlantTrees trees => trees.Island,
+        _ => null
+    };
+
+    private static IEnumerator PutOut(IslandView island)
+    {
+        foreach (var tree in island.trees.ToArray())
+        {
+            yield return EnterZone(tree.Entity, 2f);
+            yield return WaitFor(() => Entities.GetComponentData<AfterTheFire.DeadTree>(tree.Entity).State ==
+                                       DeadTreeState.Dead, 1f, $"{tree.name} on {island.name} to go out");
+            yield return Seconds(.4f);
+        }
+    }
+
+    private static IEnumerator Plant(IslandView island)
+    {
+        var cones = island.State.TreesNeeded - island.State.TreesPlanted;
+        Give((ref Items i) => i.PineCones = cones);
+        yield return StandAt(GroundBeside(island.npc.transform));
+        for (var i = 0; i < cones; i++)
+        {
+            Press((ref PlayerInput input) => input.UsePressed = true);
+            yield return Seconds(.1f);
+        }
+
+        Assert.AreEqual(0, GameWorld.GetPlayer<Items>().PineCones, $"All cones should be planted on {island.name}");
+        yield return WaitFor(() => island.successObjects.activeSelf, 3f, $"{island.name} to turn green");
+    }
+
+    /// Shallow finds are rolled over, deep ones take a dive.
+    private static IEnumerator Dig(DigUp dig)
+    {
+        if (dig.Depth < .3f)
+        {
+            for (var pass = 0; pass < 3; pass++)
+            {
+                yield return BallAt(dig.Spot + new Vector3((pass - 1) * .4f, 0f, 5f), 1.6f);
+                Press((ref PlayerInput i) => i.Move = new float2(0f, -1f));
+                yield return Seconds(1f);
+            }
+
+            LetGo();
+            yield return BallAt(dig.Spot + Vector3.back * 3f, 1f);
+            yield break;
+        }
+
+        // From the top of an ordinary jump.
+        yield return BallAt(dig.Spot, Settings.MaxScale);
+        Press((ref PlayerInput i) => i.JumpPressed = i.Jump = true);
+        yield return Seconds(.45f);
+        Press((ref PlayerInput i) => i.SwitchModePressed = true);
+        yield return Seconds(.8f);
+    }
+
+    private static IEnumerator Build(BuildUp build)
+    {
+        for (var post = 0; post < build.Tops.Length; post++)
+        {
+            var loads = 0;
+            while (!build.IsReached(post))
+            {
+                Assert.Less(loads++, 9, $"Nine full balls should be enough for post {post} of '{build.Title}'");
+                yield return BallAt(build.Tops[post], Settings.MaxScale);
+                Press((ref PlayerInput i) => i.Release = 1f);
+                yield return Seconds(2.6f);
+                LetGo();
+            }
+
+            Debug.Log($"TEST post {post} took {loads} loads");
+        }
+    }
+
+    /// Piles up snow in front of the hoop, rolls up the pile and jumps from the top.
+    private static IEnumerator Leap(Vector3 hoop, Func<bool> done)
+    {
+        for (var loads = 1; loads <= 8 && !done(); loads++)
+        {
+            var pile = hoop + Vector3.back * 7f;
+            yield return BallAt(pile + Vector3.back * (loads % 3) * 1.5f, Settings.MaxScale);
+            Press((ref PlayerInput i) => i.Release = 1f);
+            yield return Seconds(2.6f);
+            LetGo();
+            for (var early = 0f; early <= 3f && !done(); early += 1.5f)
+            {
+                yield return BallAt(pile + Vector3.back * 20f, 1.6f);
+                Press((ref PlayerInput i) =>
+                {
+                    i.Move = new float2(0f, 1f);
+                    i.Sprint = true;
+                });
+                var end = Time.time + 4f;
+                while (Position.z < pile.z - early && Time.time < end) yield return null;
+                Press((ref PlayerInput i) => i.JumpPressed = i.Jump = true);
+                var best = Position.y;
+                for (var t = 0f; t < 1.4f && !done(); t += Time.deltaTime)
+                {
+                    best = Mathf.Max(best, Position.y);
+                    yield return null;
+                }
+
+                Debug.Log($"TEST leap with {loads} loads, {early} m early reached {best:0.0} of {hoop.y:0.0}");
+                LetGo();
+            }
+        }
+    }
+
+    private static IEnumerator Throw(Vector3 target)
+    {
+        var from = target + new Vector3(0f, 0f, -11f);
+        yield return BallAt(from, 1.8f);
+        for (var tries = 0; tries < 3; tries++)
+        {
+            var aim = target - (Vector3) Position;
+            Press((ref PlayerInput i) =>
+            {
+                i.Move = math.normalize(new float2(aim.x, aim.z)) * .2f;
+                i.UsePressed = true;
+            });
+            yield return Seconds(.3f);
+        }
+
+        LetGo();
+        yield return Seconds(.8f);
+    }
+}

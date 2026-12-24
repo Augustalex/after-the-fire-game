@@ -34,8 +34,7 @@ namespace AfterTheFire
     {
         private const float IceCellSize = 100f;
         private const float IceLevel = -4.5f;
-        private const float ItemCellSize = 80f;
-        private const float ForestCellSize = 40f;
+        private const int TilesPerSquare = 4;
 
         /// Extra tiles kept beyond the view distance so turning around doesn't reload them.
         private const int UnloadMargin = 2;
@@ -48,11 +47,12 @@ namespace AfterTheFire
         }
 
         private readonly Dictionary<int2, LiveTile> _tiles = new();
+
+        /// Height, base and packing of tiles that were changed and then left behind.
         private readonly Dictionary<int2, float[]> _tracks = new();
         private readonly HashSet<int2> _visited = new();
         private readonly HashSet<int2> _iceCells = new();
-        private readonly HashSet<int2> _itemCells = new();
-        private readonly HashSet<int2> _forestCells = new();
+        private readonly List<float3> _reserved = new();
         private readonly Stack<(Mesh mesh, BatchMeshID id)> _spareMeshes = new();
         private readonly List<int2> _missing = new();
         private NativeArray<ushort> _indices;
@@ -64,12 +64,43 @@ namespace AfterTheFire
         /// True once every tile in view exists.
         public bool IsReady { get; private set; }
 
-        /// Lets the bootstrap claim cells that already have ice in the scene.
-        public void MarkIce(float3 position) => _iceCells.Add(Cell(position, IceCellSize));
+        /// Tiles the player has changed, for saving.
+        public Dictionary<int2, float[]> CollectTracks()
+        {
+            CompleteDependency();
+            var field = SystemAPI.GetSingleton<SnowField>();
+            foreach (var tile in field.Touched)
+                if (field.Loaded.Contains(tile))
+                    _tracks[tile] = Copy(field, tile);
+            return _tracks;
+        }
+
+        /// Puts saved snow back. Call before the tiles are loaded.
+        public void RestoreTrack(int2 tile, float[] track) => _tracks[tile] = track;
+
+        /// Forgets the whole world, for when the scene is loaded again.
+        public void Clear()
+        {
+            CompleteDependency();
+            UnloadTiles(int.MaxValue / 2, 0);
+            _tracks.Clear();
+            _visited.Clear();
+            _iceCells.Clear();
+            _reserved.Clear();
+            _iceCenter = int.MaxValue;
+            _random = default;
+            IsReady = false;
+        }
+
+        public void ClearTracks() => _tracks.Clear();
+
+        /// Keeps a circle free from tiny islands, for the big islands and the places where the story happens.
+        public void Reserve(float x, float z, float radius) => _reserved.Add(new float3(x, z, radius));
 
         protected override void OnCreate()
         {
             _indices = SnowMesh.CreateIndices(Allocator.Persistent);
+            EntityManager.CreateSingleton(SnowField.Create());
             RequireForUpdate<WorldSettings>();
             RequireForUpdate<SnowSettings>();
             RequireForUpdate<Player>();
@@ -78,6 +109,7 @@ namespace AfterTheFire
         protected override void OnDestroy()
         {
             _indices.Dispose();
+            SystemAPI.GetSingleton<SnowField>().Dispose();
             foreach (var tile in _tiles.Values) UnityEngine.Object.DestroyImmediate(tile.Mesh);
             foreach (var (mesh, _) in _spareMeshes) UnityEngine.Object.DestroyImmediate(mesh);
             foreach (var owner in SystemAPI.Query<RefRO<SnowColliderOwner>>()) owner.ValueRO.Value.Dispose();
@@ -93,7 +125,7 @@ namespace AfterTheFire
             if (!SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics) || physics.NumBodies == 0) return;
 
             var position = SystemAPI.GetComponent<LocalTransform>(SystemAPI.GetSingletonEntity<Player>()).Position;
-            var center = Cell(position, SnowMath.TileSize);
+            var center = SnowField.Tile(position.xz);
 
             LoadIce(position, world);
             UnloadTiles(center, world.ViewDistance + UnloadMargin);
@@ -111,12 +143,14 @@ namespace AfterTheFire
 
         private void LoadTiles(int2 center, in WorldSettings world)
         {
+            ref var field = ref SystemAPI.GetSingletonRW<SnowField>().ValueRW;
+
             _missing.Clear();
             for (var z = -world.ViewDistance; z <= world.ViewDistance; z++)
             for (var x = -world.ViewDistance; x <= world.ViewDistance; x++)
             {
-                var cell = center + new int2(x, z);
-                if (!_tiles.ContainsKey(cell)) _missing.Add(cell);
+                var tile = center + new int2(x, z);
+                if (!_tiles.ContainsKey(tile)) _missing.Add(tile);
             }
 
             IsReady = _missing.Count == 0;
@@ -124,42 +158,81 @@ namespace AfterTheFire
 
             _missing.Sort((a, b) => math.lengthsq(a - center).CompareTo(math.lengthsq(b - center)));
             var count = math.min(_missing.Count, world.MaxTilesPerFrame);
+            using var tiles = new NativeArray<int2>(_missing.GetRange(0, count).ToArray(), Allocator.TempJob);
+            FillAround(field, tiles);
 
-            using var cells = new NativeArray<int2>(count, Allocator.TempJob);
-            using var hasHeights = new NativeArray<bool>(count, Allocator.TempJob);
-            using var heights = new NativeArray<float>(count * SnowMath.VertexCount, Allocator.TempJob);
-            using var vertices = new NativeArray<SnowVertex>(count * SnowMath.VertexCount, Allocator.TempJob);
+            using var vertices = new NativeArray<SnowVertex>(count * SnowMesh.VertexCount, Allocator.TempJob);
             using var colliders = new NativeArray<BlobAssetReference<Collider>>(count, Allocator.TempJob);
-
-            for (var i = 0; i < count; i++)
-            {
-                var cellArray = cells;
-                cellArray[i] = _missing[i];
-                if (!_tracks.TryGetValue(_missing[i], out var saved)) continue;
-                var known = hasHeights;
-                known[i] = true;
-                NativeArray<float>.Copy(saved, 0, heights, i * SnowMath.VertexCount, SnowMath.VertexCount);
-            }
-
-            new GenerateTilesJob
-            {
-                Cells = cells, HasHeights = hasHeights, Settings = SystemAPI.GetSingleton<SnowSettings>(),
-                Heights = heights, Vertices = vertices, Colliders = colliders
-            }.Schedule(count, 1).Complete();
+            var build = new BuildVerticesJob {Tiles = tiles, Field = field, Vertices = vertices}.Schedule(count, 1);
+            new BuildCollidersJob {Tiles = tiles, Field = field, Colliders = colliders}.Schedule(count, 1, build).Complete();
 
             using var entities = EntityManager.Instantiate(world.SnowTile, count, Allocator.Temp);
             for (var i = 0; i < count; i++)
-                AddTile(entities[i], cells[i], colliders[i],
-                    heights.GetSubArray(i * SnowMath.VertexCount, SnowMath.VertexCount),
-                    vertices.GetSubArray(i * SnowMath.VertexCount, SnowMath.VertexCount), hasHeights[i]);
+                AddTile(entities[i], tiles[i], colliders[i],
+                    vertices.GetSubArray(i * SnowMesh.VertexCount, SnowMesh.VertexCount));
 
             for (var i = 0; i < count; i++)
-                if (_visited.Add(cells[i]))
-                    AddContents(cells[i], world);
+                if (_visited.Add(tiles[i]))
+                    AddContents(tiles[i], world);
         }
 
-        private void AddTile(Entity entity, int2 cell, BlobAssetReference<Collider> collider,
-            NativeArray<float> heights, NativeArray<SnowVertex> vertices, bool hasTracks)
+        /// A tile shows the first vertices of its neighbours, so their heights have to be there too.
+        private void FillAround(SnowField field, NativeArray<int2> tiles)
+        {
+            using var empty = new NativeList<int2>(Allocator.TempJob);
+            foreach (var tile in tiles)
+                for (var z = -1; z <= 1; z++)
+                for (var x = -1; x <= 1; x++)
+                {
+                    var near = tile + new int2(x, z);
+                    if (field.Loaded.Add(near)) empty.Add(near);
+                }
+
+            if (empty.Length == 0) return;
+            new FillTilesJob
+            {
+                Tiles = empty.AsArray(), Settings = SystemAPI.GetSingleton<SnowSettings>(), Height = field.Height,
+                Base = field.Base, Packed = field.Packed
+            }.Schedule(empty.Length, 1).Complete();
+
+            foreach (var tile in empty)
+            {
+                if (!_tracks.TryGetValue(tile, out var track)) continue;
+                field.Touched.Add(tile);
+                ForEachVertex(tile, (i, k) =>
+                {
+                    field.Height[i] = track[k];
+                    field.Base[i] = track[k + TrackSize];
+                    field.Packed[i] = track[k + 2 * TrackSize];
+                });
+            }
+        }
+
+        private const int TrackSize = SnowField.CellsPerTile * SnowField.CellsPerTile;
+
+        private static float[] Copy(SnowField field, int2 tile)
+        {
+            var track = new float[TrackSize * 3];
+            ForEachVertex(tile, (i, k) =>
+            {
+                track[k] = field.Height[i];
+                track[k + TrackSize] = field.Base[i];
+                track[k + 2 * TrackSize] = field.Packed[i];
+            });
+            return track;
+        }
+
+        private static void ForEachVertex(int2 tile, System.Action<int, int> action)
+        {
+            var corner = tile * SnowField.CellsPerTile;
+            var k = 0;
+            for (var z = 0; z < SnowField.CellsPerTile; z++)
+            for (var x = 0; x < SnowField.CellsPerTile; x++)
+                action(SnowField.Index(corner.x + x, corner.y + z), k++);
+        }
+
+        private void AddTile(Entity entity, int2 tile, BlobAssetReference<Collider> collider,
+            NativeArray<SnowVertex> vertices)
         {
             var graphics = World.GetExistingSystemManaged<EntitiesGraphicsSystem>();
             var (mesh, id) = _spareMeshes.Count > 0 ? _spareMeshes.Pop() : default;
@@ -171,12 +244,10 @@ namespace AfterTheFire
 
             mesh.SetVertexBufferData(vertices, 0, 0, vertices.Length, 0, SnowMesh.Fast);
 
-            var corner = Origin(cell, SnowMath.TileSize) - new float3(SnowMath.PivotOffset, 0f, SnowMath.PivotOffset);
             EntityManager.AddComponentData(entity, new SnowColliderOwner {Value = collider});
             EntityManager.SetComponentData(entity, new PhysicsCollider {Value = collider});
-            EntityManager.SetComponentData(entity, LocalTransform.FromPosition(corner));
-            EntityManager.SetComponentData(entity, new SnowTile {Cell = cell, Mesh = id});
-            EntityManager.SetComponentEnabled<SnowMeshDirty>(entity, false);
+            EntityManager.SetComponentData(entity, LocalTransform.FromPosition(Origin(tile, SnowField.TileSize)));
+            EntityManager.SetComponentData(entity, new SnowTile {Cell = tile, Mesh = id});
             if (EntityManager.HasComponent<MaterialMeshInfo>(entity))
             {
                 var info = EntityManager.GetComponentData<MaterialMeshInfo>(entity);
@@ -184,47 +255,42 @@ namespace AfterTheFire
                 EntityManager.SetComponentData(entity, info);
             }
 
-            EntityManager.GetBuffer<SnowHeight>(entity).Reinterpret<float>().CopyFrom(heights);
-            var originals = EntityManager.GetBuffer<SnowOriginalHeight>(entity).Reinterpret<float>();
-            originals.CopyFrom(heights);
-            if (hasTracks)
-            {
-                // Tracks were dug below the untouched surface, so work that surface out again.
-                var settings = SystemAPI.GetSingleton<SnowSettings>();
-                for (var i = 0; i < originals.Length; i++)
-                    originals[i] = math.max(heights[i], SnowMath.GroundHeight(
-                        Origin(cell, SnowMath.TileSize).xz + SnowMath.VertexOffset(i), settings));
-            }
-
-            _tiles[cell] = new LiveTile {Entity = entity, Mesh = mesh, MeshId = id};
+            _tiles[tile] = new LiveTile {Entity = entity, Mesh = mesh, MeshId = id};
         }
 
         private void UnloadTiles(int2 center, int distance)
         {
-            var far = new NativeList<int2>(Allocator.Temp);
-            foreach (var cell in _tiles.Keys)
-                if (math.cmax(math.abs(cell - center)) > distance)
-                    far.Add(cell);
+            var far = new List<int2>();
+            foreach (var tile in _tiles.Keys)
+                if (math.cmax(math.abs(tile - center)) > distance)
+                    far.Add(tile);
 
-            foreach (var cell in far)
+            foreach (var tile in far)
             {
-                var tile = _tiles[cell];
-                var heights = EntityManager.GetBuffer<SnowHeight>(tile.Entity, true).Reinterpret<float>().AsNativeArray();
-                var original = EntityManager.GetBuffer<SnowOriginalHeight>(tile.Entity, true).Reinterpret<float>()
-                    .AsNativeArray();
-                if (_tracks.ContainsKey(cell) || !heights.ArraysEqual(original)) _tracks[cell] = heights.ToArray();
-
-                var collider = EntityManager.GetComponentData<SnowColliderOwner>(tile.Entity).Value;
-                EntityManager.DestroyEntity(tile.Entity);
-                EntityManager.RemoveComponent<SnowColliderOwner>(tile.Entity);
+                var live = _tiles[tile];
+                var collider = EntityManager.GetComponentData<SnowColliderOwner>(live.Entity).Value;
+                EntityManager.DestroyEntity(live.Entity);
+                EntityManager.RemoveComponent<SnowColliderOwner>(live.Entity);
                 collider.Dispose();
+                _spareMeshes.Push((live.Mesh, live.MeshId));
+                _tiles.Remove(tile);
+            }
 
-                _spareMeshes.Push((tile.Mesh, tile.MeshId));
-                _tiles.Remove(cell);
+            if (far.Count == 0) return;
+
+            // Heights reach one tile further than the meshes.
+            ref var field = ref SystemAPI.GetSingletonRW<SnowField>().ValueRW;
+            using var loaded = field.Loaded.ToNativeArray(Allocator.Temp);
+            foreach (var tile in loaded)
+            {
+                if (math.cmax(math.abs(tile - center)) <= distance + 1) continue;
+                if (field.Touched.Contains(tile)) _tracks[tile] = Copy(field, tile);
+                field.Loaded.Remove(tile);
+                field.Touched.Remove(tile);
             }
         }
 
-        public Mesh GetMesh(int2 cell) => _tiles.TryGetValue(cell, out var tile) ? tile.Mesh : null;
+        public Mesh GetMesh(int2 tile) => _tiles.TryGetValue(tile, out var live) ? live.Mesh : null;
 
         // ---- Ice ----------------------------------------------------------------------------------
 
@@ -246,38 +312,28 @@ namespace AfterTheFire
 
         // ---- Islands, signs and hedgehogs ---------------------------------------------------------
 
-        private void AddContents(int2 cell, in WorldSettings world)
+        /// Every square of 40 m has a tiny island, or now and then a sign or a hedgehog. The seed alone decides what goes
+        /// where, so the world is the same however the player travels through it.
+        private void AddContents(int2 tile, in WorldSettings world)
         {
-            var position = Origin(cell, SnowMath.TileSize);
-            var forestCell = Cell(position, ForestCellSize);
-            var itemCell = Cell(position, ItemCellSize);
+            var square = (int2) math.floor((float2) tile / TilesPerSquare);
+            var random = Random.CreateFromIndex(math.hash(new int3(square, (int) world.Seed)));
+            if (math.any(tile != square * TilesPerSquare + random.NextInt2(TilesPerSquare - 1))) return;
 
-            if (_random.NextFloat() < .28f && !_forestCells.Contains(forestCell) &&
-                !_itemCells.Contains(itemCell) && !IslandWithin(position, 20f))
-            {
-                _forestCells.Add(forestCell);
-                AddTinyIsland(position, world);
-                return;
-            }
+            var position = Origin(tile, SnowField.TileSize);
+            if (IsReserved(position.xz)) return;
 
-            var itemPosition = Origin(itemCell, ItemCellSize);
-            if (_itemCells.Contains(itemCell) || IslandWithin(itemPosition, 100f)) return;
-
-            var isSign = math.length(position) > 150f && _random.NextFloat() < .3f;
-            if (!isSign && _random.NextFloat() >= .3f) return;
-
-            _itemCells.Add(itemCell);
-            Place(isSign ? world.WaySign : world.WildNpc, itemPosition, quaternion.identity);
+            var kind = random.NextFloat();
+            if (kind < .86f) AddTinyIsland(position, random);
+            else Place(kind < .93f ? world.WaySign : world.WildNpc, position, quaternion.identity);
         }
 
-        private bool IslandWithin(float3 position, float radius)
+        private bool IsReserved(float2 position)
         {
-            foreach (var cell in _forestCells)
-                if (math.distance(Origin(cell, ForestCellSize), position) < radius)
+            foreach (var place in _reserved)
+                if (math.distance(place.xy, position) < place.z)
                     return true;
-
-            if (!SystemAPI.TryGetSingleton<PhysicsWorldSingleton>(out var physics)) return false;
-            return physics.CheckSphere(position, radius, Layers.Query(Layers.Island));
+            return false;
         }
 
         /// Stands an object on whatever is highest: the snow or the ice.
@@ -339,15 +395,15 @@ namespace AfterTheFire
             }
         }
 
-        private void AddTinyIsland(float3 position, in WorldSettings world)
+        private void AddTinyIsland(float3 position, Random random)
         {
             var prefabs = SystemAPI.GetSingletonBuffer<TinyIslandPrefab>(true);
             if (prefabs.Length == 0) return;
 
-            var choice = prefabs[_random.NextInt(prefabs.Length)];
+            var choice = prefabs[random.NextInt(prefabs.Length)];
             position.y = choice.Height;
             EntityManager.AddComponentData(Spawn(choice.Value, position, choice.Rotation),
-                new PendingForest {Random = new Random(_random.NextUInt(1, uint.MaxValue))});
+                new PendingForest {Random = new Random(random.NextUInt(1, uint.MaxValue))});
         }
 
         /// Puts the sign, the hedgehog and the trees on new tiny islands. The trees are a port of WildForrestGenerator.
@@ -355,7 +411,7 @@ namespace AfterTheFire
         {
             if (SystemAPI.QueryBuilder().WithAll<PendingForest>().Build().IsEmpty) return;
 
-            const float reach = SnowMath.TileSize * 2f;
+            const float reach = SnowField.TileSize * 2f;
             const float treeSpacing = 3.2f;
             const float jitterGrid = 1.5f;
             const int triesPerTree = 5;
@@ -430,54 +486,31 @@ namespace AfterTheFire
         }
     }
 
-    /// Uploads the tiles the ball has changed to the GPU.
+    /// Uploads the tiles whose snow has changed to the GPU.
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     [UpdateBefore(typeof(EntitiesGraphicsSystem))]
     public partial class SnowMeshSystem : SystemBase
     {
-        protected override void OnCreate() => RequireForUpdate<SnowSettings>();
+        protected override void OnCreate() => RequireForUpdate<SnowField>();
 
         protected override void OnUpdate()
         {
             CompleteDependency();
-            var lag = SystemAPI.GetSingleton<SnowSettings>().RenderLag;
-            var heights = new NativeList<float>(Allocator.TempJob);
-            var cells = new NativeList<int2>(Allocator.Temp);
+            var field = SystemAPI.GetSingletonRW<SnowField>().ValueRW;
+            if (field.StaleMeshes.IsEmpty) return;
 
-            foreach (var (tile, snapshotState, snapshots, entity) in SystemAPI
-                         .Query<RefRO<SnowTile>, RefRW<SnowSnapshotState>, DynamicBuffer<SnowSnapshot>>()
-                         .WithAll<SnowMeshDirty>().WithEntityAccess())
-            {
-                SystemAPI.SetComponentEnabled<SnowMeshDirty>(entity, false);
-                ref var queue = ref snapshotState.ValueRW;
-                if (queue.Count == 0) continue;
-
-                // Full queue: show the oldest. Otherwise the ball has left or just arrived, and DeformJob decides.
-                if (queue.Count <= lag && !queue.Draining) continue;
-
-                var source = snapshots.Reinterpret<float>().AsNativeArray();
-                var slot = queue.First * SnowMath.VertexCount;
-                heights.AddRange(source.GetSubArray(slot, SnowMath.VertexCount));
-                cells.Add(tile.ValueRO.Cell);
-                queue.First = (queue.First + 1) % (lag + 1);
-                queue.Count--;
-            }
-
-            if (cells.Length > 0) Upload(heights, cells);
-            heights.Dispose();
-        }
-
-        private void Upload(NativeList<float> heights, NativeList<int2> cells)
-        {
-            using var vertices = new NativeArray<SnowVertex>(heights.Length, Allocator.TempJob);
-            new BuildVerticesJob {Heights = heights.AsArray(), Vertices = vertices}.Schedule(cells.Length, 1).Complete();
+            using var tiles = field.StaleMeshes.ToNativeArray(Allocator.TempJob);
+            field.StaleMeshes.Clear();
+            using var vertices = new NativeArray<SnowVertex>(tiles.Length * SnowMesh.VertexCount, Allocator.TempJob,
+                NativeArrayOptions.UninitializedMemory);
+            new BuildVerticesJob {Tiles = tiles, Field = field, Vertices = vertices}.Schedule(tiles.Length, 1).Complete();
 
             var streaming = World.GetExistingSystemManaged<WorldStreamingSystem>();
-            for (var i = 0; i < cells.Length; i++)
+            for (var i = 0; i < tiles.Length; i++)
             {
-                var mesh = streaming.GetMesh(cells[i]);
+                var mesh = streaming.GetMesh(tiles[i]);
                 if (mesh != null)
-                    mesh.SetVertexBufferData(vertices, i * SnowMath.VertexCount, 0, SnowMath.VertexCount, 0, SnowMesh.Fast);
+                    mesh.SetVertexBufferData(vertices, i * SnowMesh.VertexCount, 0, SnowMesh.VertexCount, 0, SnowMesh.Fast);
             }
         }
     }

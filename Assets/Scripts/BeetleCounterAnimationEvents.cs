@@ -1,12 +1,7 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class BeetleCounterAnimationEvents : MonoBehaviour
 {
-    public void AnimIncreaseBugWithOne()
-    {
-        GameManager.Instance.playerInventory.IncreaseBugWithOne();
-        this.gameObject.SetActive(false);
-    }
+    /// Called at the end of the animation of a beetle flying into the bag. The beetle has already been counted.
+    public void AnimIncreaseBugWithOne() => gameObject.SetActive(false);
 }

@@ -18,15 +18,15 @@ namespace AfterTheFire
     /// Replaces the OnCollisionEnter methods on trees, signs, ice and items.
     [UpdateInGroup(typeof(FixedStepSimulationSystemGroup))]
     [UpdateAfter(typeof(PhysicsSystemGroup))]
-    [UpdateBefore(typeof(BallGrowSystem))]
     public partial struct BallCollisionSystem : ISystem
     {
         private const float HardHitSpeed = 6f;
         private const float IceCrackSpeed = 15f;
         private const float HarvestSeconds = 60f * 10f;
 
-        /// A tree only drops its cone when the ball is nearly full size.
-        private const float RoomLeftToShakeTree = .2f;
+        /// A tree only drops its cone when a big ball hits it at speed.
+        private const float GrowthToShakeTree = .6f;
+        private const float SpeedToShakeTree = 5f;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -44,8 +44,8 @@ namespace AfterTheFire
             var now = SystemAPI.Time.ElapsedTime;
             var ecb = new EntityCommandBuffer(Allocator.Temp);
 
-            foreach (var (ballRef, transformRef, velocityRef, inventory, contacts, events, player, entity) in SystemAPI
-                         .Query<RefRW<Ball>, RefRW<LocalTransform>, RefRW<PhysicsVelocity>, RefRW<Inventory>,
+            foreach (var (ballRef, transform, velocityRef, inventory, contacts, events, player, entity) in SystemAPI
+                         .Query<RefRW<Ball>, RefRO<LocalTransform>, RefRW<PhysicsVelocity>, RefRW<Inventory>,
                              DynamicBuffer<BallContact>, DynamicBuffer<GameEvent>, RefRO<Player>>().WithEntityAccess())
             {
                 if (player.ValueRO.Mode != PlayerMode.Ball)
@@ -68,7 +68,7 @@ namespace AfterTheFire
                     if (Contains(contacts, other)) continue;
 
                     var fallSpeed = -ball.IncomingVelocity.y;
-                    var speed = math.length(velocityRef.ValueRO.Linear);
+                    var speed = math.length(ball.IncomingVelocity);
                     if (fallSpeed > HardHitSpeed)
                         events.Add(new GameEvent {Type = GameEventType.HitHard, Source = other, Strength = fallSpeed});
 
@@ -87,8 +87,7 @@ namespace AfterTheFire
 
                     var kind = SystemAPI.GetComponent<Surface>(other).Kind;
                     var isTree = SystemAPI.HasComponent<WildTree>(other);
-                    if (isTree && BallGrowSystem.RoomToGrow(transformRef.ValueRO.Scale, ball.StartScale) >=
-                        RoomLeftToShakeTree)
+                    if (isTree && (ball.Growth < GrowthToShakeTree || speed < SpeedToShakeTree))
                     {
                         events.Add(new GameEvent
                             {Type = GameEventType.TreeHitTooSoftly, Source = other, Strength = speed});
@@ -114,8 +113,10 @@ namespace AfterTheFire
                     events.Add(new GameEvent {Type = type, Source = other, Strength = speed});
                     SwaySystem.Shake(ref sway.ValueRW, SystemAPI.GetComponent<LocalTransform>(other).Rotation,
                         ref ball.Random);
-                    BallActions.Bounce(ref ball, ref velocityRef.ValueRW, settings);
-                    BallActions.ReleaseAllSnow(ref ball, ref transformRef.ValueRW);
+                    var stamps = SystemAPI.GetBuffer<SnowStamp>(entity);
+                    BallActions.Bounce(ref ball, ref velocityRef.ValueRW,
+                        SystemAPI.GetComponent<LocalTransform>(other).Position, transform.ValueRO.Position, settings);
+                    BallActions.DropSnow(ref ball, stamps, transform.ValueRO.Position.xz, .5f);
                 }
 
                 contacts.Clear();
@@ -183,7 +184,7 @@ namespace AfterTheFire
     }
 
     [UpdateInGroup(typeof(FixedStepSimulationSystemGroup))]
-    [UpdateAfter(typeof(BallGrowSystem))]
+    [UpdateAfter(typeof(BallCollisionSystem))]
     public partial struct ZoneSystem : ISystem
     {
         [BurstCompile]
@@ -227,6 +228,10 @@ namespace AfterTheFire
     public partial struct DeadTreeSystem : ISystem
     {
         private const float GrowthNeeded = .2f;
+        private const float SpeedToFell = 5f;
+
+        /// Share of the ball it takes to put out a tree.
+        private const float SnowUsed = .4f;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -243,8 +248,10 @@ namespace AfterTheFire
             var events = SystemAPI.GetBuffer<GameEvent>(player);
             var ball = SystemAPI.GetComponentRW<Ball>(player);
             var velocity = SystemAPI.GetComponentRW<PhysicsVelocity>(player);
-            var ballTransform = SystemAPI.GetComponentRW<LocalTransform>(player);
+            var position = SystemAPI.GetComponent<LocalTransform>(player).Position;
             var cheating = SystemAPI.HasComponent<Cheating>(player);
+
+            PutOutFromAfar(ref state, player, events);
 
             var changes = SystemAPI.GetBuffer<ZoneEvent>(player);
             for (var i = 0; i < changes.Length; i++)
@@ -260,39 +267,62 @@ namespace AfterTheFire
                 if (tree.State == DeadTreeState.Felled) continue;
 
                 var hit = new GameEvent
-                {
-                    Source = change.Zone, Position = ballTransform.ValueRO.Position,
-                    Strength = math.length(velocity.ValueRO.Linear)
-                };
+                    {Source = change.Zone, Position = position, Strength = math.length(ball.ValueRO.IncomingVelocity)};
 
                 if (tree.State == DeadTreeState.Dead)
                 {
+                    if (hit.Strength < SpeedToFell) continue;
                     tree.State = DeadTreeState.Felled;
                     hit.Type = GameEventType.DeadTreeFelled;
                 }
+                else if (ball.ValueRO.Growth > GrowthNeeded || cheating)
+                {
+                    BallActions.DropSnow(ref ball.ValueRW, SystemAPI.GetBuffer<SnowStamp>(player), position.xz, SnowUsed);
+                    hit.Type = GameEventType.FireExtinguished;
+                    PutOut(ref state, ref tree);
+                }
                 else
                 {
-                    ball.ValueRW.MoveTime = 0f;
-                    ball.ValueRW.BoostTime = 0f;
-                    if (ball.ValueRO.Growth > GrowthNeeded || cheating)
-                    {
-                        BallActions.ReleaseThirdOfSnow(ref ball.ValueRW, ref ballTransform.ValueRW);
-                        tree.State = DeadTreeState.Dead;
-                        hit.Type = GameEventType.FireExtinguished;
-                        if (SystemAPI.HasComponent<Island>(tree.Island))
-                            SystemAPI.GetComponentRW<Island>(tree.Island).ValueRW.TreesExtinguished++;
-                    }
-                    else
-                    {
-                        hit.Type = GameEventType.FireHitWithoutSnow;
-                    }
+                    hit.Type = GameEventType.FireHitWithoutSnow;
                 }
 
                 events.Add(hit);
-                SwaySystem.Shake(ref SystemAPI.GetComponentRW<Sway>(change.Zone).ValueRW,
-                    SystemAPI.GetComponent<LocalTransform>(change.Zone).Rotation, ref tree.Random);
-                BallActions.Bounce(ref ball.ValueRW, ref velocity.ValueRW, settings);
+                var treeTransform = SystemAPI.GetComponent<LocalTransform>(change.Zone);
+                SwaySystem.Shake(ref SystemAPI.GetComponentRW<Sway>(change.Zone).ValueRW, treeTransform.Rotation,
+                    ref tree.Random);
+                BallActions.Bounce(ref ball.ValueRW, ref velocity.ValueRW, treeTransform.Position, position, settings);
             }
+        }
+
+        private void PutOut(ref SystemState state, ref DeadTree tree)
+        {
+            tree.State = DeadTreeState.Dead;
+            if (SystemAPI.HasComponent<Island>(tree.Island))
+                SystemAPI.GetComponentRW<Island>(tree.Island).ValueRW.TreesExtinguished++;
+        }
+
+        /// Snowballs and slams reach fires the ball doesn't touch.
+        private void PutOutFromAfar(ref SystemState state, Entity player, DynamicBuffer<GameEvent> events)
+        {
+            var splashes = SystemAPI.GetBuffer<Splash>(player);
+            if (splashes.Length == 0) return;
+
+            var burning = SystemAPI.QueryBuilder().WithAll<DeadTree, Zone>().Build().ToEntityArray(Allocator.Temp);
+            foreach (var splash in splashes)
+            foreach (var entity in burning)
+            {
+                var tree = SystemAPI.GetComponentRW<DeadTree>(entity);
+                if (tree.ValueRO.State != DeadTreeState.Burning) continue;
+                if (!SystemAPI.GetComponent<Zone>(entity).Overlaps(splash.Position, splash.Radius)) continue;
+
+                PutOut(ref state, ref tree.ValueRW);
+                events.Add(new GameEvent
+                    {Type = GameEventType.FireExtinguished, Source = entity, Position = splash.Position});
+                SwaySystem.Shake(ref SystemAPI.GetComponentRW<Sway>(entity).ValueRW,
+                    SystemAPI.GetComponent<LocalTransform>(entity).Rotation, ref tree.ValueRW.Random);
+            }
+
+            splashes.Clear();
         }
     }
 

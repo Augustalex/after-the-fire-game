@@ -1,0 +1,678 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using AfterTheFire;
+using Unity.Mathematics;
+using Unity.Physics;
+using Unity.Transforms;
+using UnityEngine;
+
+/// One thing to do in a quest. Things that belong to the step go away with it. What should last is added by the chapter
+/// after the step, so that a saved game can be restored by walking through the chapter again.
+public abstract class Step
+{
+    /// What the player reads. Steps without a title wait in silence.
+    public string Title;
+
+    public virtual string Progress => null;
+
+    /// Where the marker points.
+    public virtual Vector3? Target => null;
+
+    private readonly List<GameObject> _props = new();
+
+    public virtual void Begin()
+    {
+    }
+
+    /// Returns true when the step is done.
+    public abstract bool Update();
+
+    public virtual void End()
+    {
+        foreach (var prop in _props) Props.Vanish(prop);
+        _props.Clear();
+    }
+
+    protected GameObject Own(GameObject prop)
+    {
+        _props.Add(prop);
+        return prop;
+    }
+
+    protected static Vector3 Player => GameWorld.GetPlayer<LocalTransform>().Position;
+    protected static Vector3 Velocity => GameWorld.GetPlayer<PhysicsVelocity>().Linear;
+    protected static Ball Ball => GameWorld.GetPlayer<Ball>();
+    protected static bool IsBall => GameWorld.GetPlayer<Player>().Mode == PlayerMode.Ball;
+    protected static float Radius => GameWorld.GetPlayer<LocalTransform>().Scale * .5f;
+
+    protected static float FlatDistance(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
+
+    /// Height of the snow as it is now, or null where none is loaded.
+    protected static float? SnowAt(Vector3 position)
+    {
+        var world = new float2(position.x, position.z);
+        var snow = GameWorld.Snow;
+        return snow.IsLoaded(world) ? snow.HeightAt(world) : null;
+    }
+
+    protected static void Chime(float pitch = 1f) => SfxManager.Instance.PlaySfxWithPitch("seedPickup", .8f, pitch);
+}
+
+/// Waits for something that happens elsewhere in the story.
+public class Until : Step
+{
+    private readonly Func<bool> _condition;
+    public Until(Func<bool> condition) => _condition = condition;
+    public override bool Update() => _condition();
+}
+
+/// Go and talk to someone.
+public class Talk : Step
+{
+    public readonly Person Who;
+    public readonly string[] Lines;
+    private bool _done;
+
+    public Talk(Person who, string title, params string[] lines)
+    {
+        Who = who;
+        Title = title;
+        Lines = lines;
+    }
+
+    public override Vector3? Target => Who.Body ? Who.Body.transform.position + Vector3.up * 2.5f : null;
+    public override bool Update() => _done;
+
+    public IEnumerator Run()
+    {
+        yield return Story.Instance.Dialogue.Say(Lines);
+        _done = true;
+    }
+}
+
+/// Something that plays by itself: a conversation on the spot, a look around, or both.
+public class Scene : Step
+{
+    private readonly Func<IEnumerator> _play;
+    private bool _done;
+
+    public Scene(Func<IEnumerator> play) => _play = play;
+    public Scene(params string[] lines) => _play = () => Story.Instance.Dialogue.Say(lines);
+
+    public override void Begin() => Story.Instance.StartCoroutine(Play());
+    public override bool Update() => _done;
+
+    private IEnumerator Play()
+    {
+        while (Story.Instance.InScene) yield return null;
+        Story.Instance.InScene = true;
+        yield return _play();
+        Story.Instance.InScene = false;
+        _done = true;
+    }
+}
+
+public class PutOutFires : Step
+{
+    private readonly global::Island _island;
+    public global::Island Island => _island;
+
+    public PutOutFires(global::Island island, string title)
+    {
+        _island = island;
+        Title = title;
+    }
+
+    private IEnumerable<global::DeadTree> Burning => _island.trees.Where(tree => tree &&
+        GameWorld.Entities.Exists(tree.Entity) &&
+        GameWorld.Entities.GetComponentData<AfterTheFire.DeadTree>(tree.Entity).State == DeadTreeState.Burning);
+
+    public override string Progress => $"{_island.State.TreesExtinguished}/{_island.State.TreesTotal}";
+
+    public override Vector3? Target => Burning.OrderBy(tree => (tree.transform.position - Player).sqrMagnitude)
+        .Select(tree => (Vector3?) tree.transform.position + Vector3.up * 5f).FirstOrDefault();
+
+    public override bool Update() => _island.State.State != IslandState.OnFire;
+}
+
+public class PlantTrees : Step
+{
+    private readonly global::Island _island;
+    public global::Island Island => _island;
+
+    public PlantTrees(global::Island island, string title)
+    {
+        _island = island;
+        Title = title;
+    }
+
+    public override string Progress => $"{Mathf.Min(_island.State.TreesPlanted, _island.State.TreesNeeded)}/{_island.State.TreesNeeded}";
+    public override Vector3? Target => GameWorld.GetPlayer<AfterTheFire.Inventory>().PineCones > 0
+        ? _island.npc.transform.position + Vector3.up * 2.5f
+        : null;
+
+    public override bool Update() => _island.State.State == IslandState.LushGreens;
+}
+
+/// Collect logs and carry them somewhere.
+public class BringLogs : Step
+{
+    public readonly int Amount;
+    public readonly Vector3 Place;
+
+    public BringLogs(string title, int amount, Vector3 place)
+    {
+        Title = title;
+        Amount = amount;
+        Place = place;
+    }
+
+    private static int Logs => GameWorld.GetPlayer<AfterTheFire.Inventory>().Logs;
+    public override string Progress => $"{Mathf.Min(Logs, Amount)}/{Amount}";
+    public override Vector3? Target => Logs >= Amount ? Place + Vector3.up * 2f : null;
+
+    public override bool Update()
+    {
+        if (Logs < Amount || (Player - Place).sqrMagnitude > 25f) return false;
+        GameManager.Instance.playerInventory.ConsumeWoodUpToAmount(Amount);
+        Chime(.7f);
+        return true;
+    }
+}
+
+public class GoTo : Step
+{
+    public readonly Vector3 Place;
+    private readonly float _radius;
+
+    public GoTo(string title, Vector3 place, float radius = 5f)
+    {
+        Title = title;
+        Place = place;
+        _radius = radius;
+    }
+
+    public override Vector3? Target => Place + Vector3.up * 2f;
+    public override bool Update() => (Player - Place).sqrMagnitude < _radius * _radius;
+}
+
+/// Roll until the ball is big enough.
+public class GrowBall : Step
+{
+    private readonly float _growth;
+
+    public GrowBall(string title, float growth)
+    {
+        Title = title;
+        _growth = growth;
+    }
+
+    public override string Progress => $"{Mathf.Min(100, (int) (Ball.Growth / _growth * 100f))}%";
+    public override bool Update() => IsBall && Ball.Growth >= _growth;
+}
+
+/// Something lies buried in the snow. Any way of getting down to it counts.
+public class DigUp : Step
+{
+    private const float Reach = .3f;
+
+    public readonly Vector3 Spot;
+    public readonly float Depth;
+    private readonly string _model;
+    private float _bottom;
+    private GameObject _flag;
+    private GameObject _thing;
+    private float _found;
+
+    public DigUp(string title, string model, float x, float z, float depth)
+    {
+        Title = title;
+        _model = model;
+        Depth = depth;
+        Spot = Story.NaturalGround(x, z);
+    }
+
+    public override Vector3? Target => Spot + Vector3.up * 1.5f;
+
+    public override void Begin()
+    {
+        _bottom = Mathf.Max(SnowField.Floor, Spot.y - Depth);
+        _flag = Own(Props.Add("DigSpot", Spot + new Vector3(1.3f, 0f, 1.3f)));
+        _thing = Own(Props.Add(_model, new Vector3(Spot.x, _bottom - .1f, Spot.z), 30f, 1.2f));
+        _thing.transform.rotation = Quaternion.Euler(20f, 30f, 25f);
+    }
+
+    public override bool Update()
+    {
+        if (_found > 0f)
+        {
+            // Hold it up for a moment.
+            _found += Time.deltaTime;
+            _thing.transform.SetPositionAndRotation(
+                Vector3.Lerp(_thing.transform.position, Player + Vector3.up * (Radius + 1.3f), Time.deltaTime * 6f),
+                Quaternion.Euler(0f, Time.time * 200f, 0f));
+            return _found > 1.6f;
+        }
+
+        if (FlatDistance(Player, Spot) > 6f || SnowAt(Spot) is not { } snow || snow > _bottom + Reach) return false;
+        _found = .01f;
+        Chime(1.2f);
+        SfxManager.Instance.PlaySfx("success", .3f);
+        return false;
+    }
+}
+
+/// Snow has to reach the red band on every post. How it gets there is up to the player.
+public class BuildUp : Step
+{
+    private const float Near = .9f;
+
+    public readonly Vector3[] Tops;
+    private readonly GameObject[] _posts;
+    private readonly bool[] _reached;
+
+    public BuildUp(string title, float height, params Vector2[] spots)
+    {
+        Title = title;
+        Tops = spots.Select(spot => Story.NaturalGround(spot.x, spot.y) + Vector3.up * height).ToArray();
+        _posts = new GameObject[Tops.Length];
+        _reached = new bool[Tops.Length];
+    }
+
+    /// Posts in a circle, for walls that shelter something.
+    public static Vector2[] Ring(float x, float z, float radius, int count, float from = 0f, float to = 360f) =>
+        Enumerable.Range(0, count).Select(i =>
+        {
+            var angle = math.radians(math.lerp(from, to, to - from >= 360f ? (float) i / count : i / (count - 1f)));
+            return new Vector2(x + math.sin(angle) * radius, z + math.cos(angle) * radius);
+        }).ToArray();
+
+    public override string Progress => $"{_reached.Count(r => r)}/{Tops.Length}";
+
+    public bool IsReached(int post) => _reached[post];
+
+    public override Vector3? Target => Enumerable.Range(0, Tops.Length).Where(i => !_reached[i])
+        .OrderBy(i => (Tops[i] - Player).sqrMagnitude).Select(i => (Vector3?) Tops[i] + Vector3.up).FirstOrDefault();
+
+    public override void Begin()
+    {
+        for (var i = 0; i < Tops.Length; i++) _posts[i] = Own(Props.Add("Post", Tops[i], i * 40f));
+    }
+
+    public override bool Update()
+    {
+        for (var i = 0; i < Tops.Length; i++)
+        {
+            if (_reached[i] || Highest(Tops[i]) < Tops[i].y - .2f) continue;
+            _reached[i] = true;
+            _posts[i].AddComponent<Spinning>().degrees = new Vector3(0f, 160f, 0f);
+            Chime(.8f + .12f * _reached.Count(r => r));
+        }
+
+        return _reached.All(r => r);
+    }
+
+    private static float Highest(Vector3 post)
+    {
+        var best = float.MinValue;
+        for (var x = -Near; x <= Near; x += Near)
+        for (var z = -Near; z <= Near; z += Near)
+            best = Mathf.Max(best, SnowAt(post + new Vector3(x, 0f, z)) ?? float.MinValue);
+        return best;
+    }
+}
+
+/// Draw something by rolling through the snow.
+public class Draw : Step
+{
+    private const float Reach = 2f;
+
+    public readonly Vector3[] Dots;
+    private readonly GameObject[] _marks;
+    private int _left;
+
+    public Draw(string title, IEnumerable<Vector2> dots)
+    {
+        Title = title;
+        Dots = dots.Select(dot => Story.NaturalGround(dot.x, dot.y)).ToArray();
+        _marks = new GameObject[Dots.Length];
+        _left = Dots.Length;
+    }
+
+    public override string Progress => $"{Dots.Length - _left}/{Dots.Length}";
+
+    public override Vector3? Target => Enumerable.Range(0, Dots.Length).Where(i => _marks[i])
+        .OrderBy(i => (Dots[i] - Player).sqrMagnitude).Select(i => (Vector3?) Dots[i] + Vector3.up).FirstOrDefault();
+
+    /// Points along a line through the corners, evenly spread.
+    public static IEnumerable<Vector2> Outline(float spacing, params Vector2[] corners)
+    {
+        for (var i = 0; i + 1 < corners.Length; i++)
+        {
+            var steps = Mathf.Max(1, Mathf.RoundToInt((corners[i + 1] - corners[i]).magnitude / spacing));
+            for (var s = 0; s < steps; s++) yield return Vector2.Lerp(corners[i], corners[i + 1], (float) s / steps);
+        }
+
+        yield return corners[^1];
+    }
+
+    public override void Begin()
+    {
+        for (var i = 0; i < Dots.Length; i++) _marks[i] = Own(Props.Add("Dot", Dots[i], 0f, .8f));
+    }
+
+    public override bool Update()
+    {
+        if (!IsBall) return false;
+        for (var i = 0; i < Dots.Length; i++)
+        {
+            if (!_marks[i]) continue;
+            if (SnowAt(Dots[i]) is { } height) _marks[i].transform.position = new Vector3(Dots[i].x, height + .1f, Dots[i].z);
+            if (FlatDistance(Player, Dots[i]) > Reach || Mathf.Abs(Player.y - _marks[i].transform.position.y) > 2f) continue;
+            Props.Vanish(_marks[i]);
+            _marks[i] = null;
+            _left--;
+            Chime(.8f + .8f * (Dots.Length - _left) / Dots.Length);
+        }
+
+        return _left == 0;
+    }
+}
+
+/// Bring a snowball of a certain size and leave it there.
+public class LeaveBall : Step
+{
+    public readonly Vector3 Place;
+    public readonly float Growth;
+
+    public LeaveBall(string title, Vector3 place, float growth)
+    {
+        Title = title;
+        Place = place;
+        Growth = growth;
+    }
+
+    public override string Progress => $"{Mathf.Min(100, (int) (Ball.Growth / Growth * 100f))}%";
+    public override Vector3? Target => Place + Vector3.up * 2f;
+    public override void Begin() => Own(Props.Add("Dot", Place + Vector3.up * .3f, 0f, 1.6f));
+
+    public override bool Update()
+    {
+        if (!IsBall || FlatDistance(Player, Place) > 2.6f || Ball.Growth < Growth) return false;
+        var ball = Ball;
+        ball.Snow = 0f;
+        GameWorld.SetPlayer(ball);
+        var velocity = GameWorld.GetPlayer<PhysicsVelocity>();
+        var away = Player - Place;
+        away.y = 0f;
+        velocity.Linear = (away.sqrMagnitude > .01f ? away.normalized : Vector3.back) * 6f + Vector3.up * 5f;
+        GameWorld.SetPlayer(velocity);
+        SfxManager.Instance.PlaySfx("collideWithTreeFire", .5f);
+        return true;
+    }
+}
+
+/// Roll through the gates in order before the time runs out.
+public class Race : Step
+{
+    private const float GateWidth = 3.2f;
+
+    public readonly Vector3[] Gates;
+    private readonly float _seconds;
+    private readonly GameObject[] _posts;
+    private int _next;
+    private float _left;
+
+    public Race(string title, float seconds, params Vector2[] gates)
+    {
+        Title = title;
+        _seconds = seconds;
+        Gates = gates.Select(gate => Story.NaturalGround(gate.x, gate.y)).ToArray();
+        _posts = new GameObject[Gates.Length];
+    }
+
+    public int Next => _next;
+    public override string Progress => _next == 0 ? $"{_seconds:0}s" : $"{_next}/{Gates.Length} {_left:0.0}s";
+    public override Vector3? Target => Gates[_next] + Vector3.up * 2.5f;
+
+    public override void Begin()
+    {
+        for (var i = 0; i < Gates.Length; i++)
+        {
+            var from = Gates[Mathf.Max(0, i - 1)];
+            var to = Gates[Mathf.Min(Gates.Length - 1, i + 1)];
+            _posts[i] = Own(Props.Add("Gate", Gates[i], Mathf.Atan2(to.x - from.x, to.z - from.z) * Mathf.Rad2Deg));
+        }
+
+        _left = _seconds;
+    }
+
+    public override bool Update()
+    {
+        if (_next > 0)
+        {
+            _left -= Time.deltaTime;
+            if (_left <= 0f)
+            {
+                _next = 0;
+                _left = _seconds;
+                SfxManager.Instance.PlaySfxWithPitch("collideWithTree", .5f, .7f);
+                UIManager.Instance.ShowTemporarySubtitle("~ Too slow! Back to the first gate ~");
+                return false;
+            }
+        }
+
+        if (FlatDistance(Player, Gates[_next]) > GateWidth) return false;
+        Chime(1f + _next * .06f);
+        return ++_next == Gates.Length;
+    }
+}
+
+/// Hit every target with a thrown snowball.
+public class HitTargets : Step
+{
+    private const float Size = 1.7f;
+
+    public readonly Vector3[] Targets;
+    private readonly GameObject[] _boards;
+
+    public HitTargets(string title, params Vector2[] spots)
+    {
+        Title = title;
+        Targets = spots.Select(spot => Story.NaturalGround(spot.x, spot.y) + Vector3.up * 2.2f).ToArray();
+        _boards = new GameObject[Targets.Length];
+    }
+
+    public override string Progress => $"{_boards.Count(board => !board)}/{Targets.Length}";
+
+    public override Vector3? Target => Enumerable.Range(0, Targets.Length).Where(i => _boards[i])
+        .OrderBy(i => (Targets[i] - Player).sqrMagnitude).Select(i => (Vector3?) Targets[i] + Vector3.up).FirstOrDefault();
+
+    public override void Begin()
+    {
+        for (var i = 0; i < Targets.Length; i++) _boards[i] = Own(Props.Add("Target", Targets[i] + Vector3.down * 2.2f));
+    }
+
+    public override bool Update()
+    {
+        using var query = GameWorld.Entities.CreateEntityQuery(typeof(Snowball), typeof(LocalTransform));
+        using var balls = query.ToComponentDataArray<LocalTransform>(Unity.Collections.Allocator.Temp);
+        for (var i = 0; i < Targets.Length; i++)
+        {
+            if (!_boards[i]) continue;
+            var toPlayer = Player - Targets[i];
+            _boards[i].transform.rotation = Quaternion.Euler(0f, Mathf.Atan2(toPlayer.x, toPlayer.z) * Mathf.Rad2Deg, 0f);
+            foreach (var ball in balls)
+            {
+                if (((Vector3) ball.Position - Targets[i]).sqrMagnitude > Size * Size) continue;
+                Props.Vanish(_boards[i]);
+                _boards[i] = null;
+                Chime(1f + .1f * i);
+                SfxManager.Instance.PlaySfx("collideWithTreeFire", .5f, true);
+                break;
+            }
+        }
+
+        return _boards.All(board => !board);
+    }
+}
+
+/// Fly through a hoop high above the snow.
+public class JumpThrough : Step
+{
+    public readonly Vector3 Hoop;
+    private readonly float _yaw;
+    private Vector3 _last;
+
+    public JumpThrough(string title, float x, float z, float height, float yaw)
+    {
+        Title = title;
+        Hoop = Story.NaturalGround(x, z) + Vector3.up * height;
+        _yaw = yaw;
+    }
+
+    public override Vector3? Target => Hoop + Vector3.up * 2.4f;
+
+    public override void Begin()
+    {
+        Own(Props.Add("Ring", Hoop, _yaw));
+        _last = Player;
+    }
+
+    public override bool Update()
+    {
+        // The ball moves fast, so check the line it travelled instead of only the end.
+        var from = _last;
+        _last = Player;
+        var path = _last - from;
+        var t = path.sqrMagnitude < .0001f ? 0f : Mathf.Clamp01(Vector3.Dot(Hoop - from, path) / path.sqrMagnitude);
+        return (from + path * t - Hoop).sqrMagnitude < 1.9f * 1.9f;
+    }
+}
+
+/// Someone shy. Runs off when the player comes too fast, and stays for those who come slowly.
+public class ApproachSlowly : Step
+{
+    private const float Notices = 13f;
+    private const float Reached = 3.2f;
+    private const float Calm = 6.5f;
+
+    public readonly Vector3[] Places;
+    private int _place;
+    private float _scared;
+
+    public ApproachSlowly(string title, params Vector2[] places)
+    {
+        Title = title;
+        Places = places.Select(place => Story.NaturalGround(place.x, place.y) + Vector3.up * .9f).ToArray();
+    }
+
+    public Vector3 Current => Places[_place];
+    public override Vector3? Target => Current + Vector3.up * 1.5f;
+    public override void Begin() => Story.Instance.Ember.Appear(Places[0]);
+
+    public override bool Update()
+    {
+        var distance = FlatDistance(Player, Current);
+        if (Story.Instance.Ember.IsMoving) return false;
+        _scared = distance < Notices && Velocity.magnitude > Calm ? _scared + Time.deltaTime : 0f;
+        if (_scared > .25f)
+        {
+            _scared = 0f;
+            _place = (_place + 1) % Places.Length;
+            Story.Instance.Ember.RunTo(Current);
+            SfxManager.Instance.PlaySfxWithPitch("gettingBug", .4f, 1.6f);
+            UIManager.Instance.ShowTemporarySubtitle("~ Too fast. It got scared ~");
+            return false;
+        }
+
+        return distance < Reached;
+    }
+}
+
+/// Carry Ember inside the ball. The warmth melts the snow, so the ball has to keep rolling through fresh snow.
+public class CarryEmber : Step
+{
+    /// Cubic metres of snow that melt per second, and the part of the ball that comes on top. Rolling through fresh snow
+    /// gives more than this, whatever the size of the ball.
+    private const float Melting = .15f;
+    private const float MeltingShare = .13f;
+
+    private const float Patience = 6f;
+    private const float PickUpDistance = 2.5f;
+
+    public readonly Vector3 From;
+    public readonly Vector3 To;
+    private float _cold;
+    private bool _carrying;
+
+    public CarryEmber(string title, Vector3 from, Vector3 to)
+    {
+        Title = title;
+        From = from;
+        To = to;
+    }
+
+    public bool Carrying => _carrying;
+    public override string Progress => !_carrying ? null : _cold > 0f ? $"COLD! {Patience - _cold:0}" : null;
+    public override Vector3? Target => (_carrying ? To : From) + Vector3.up * 2.5f;
+    public override void Begin() => Story.Instance.Ember.Appear(From + Vector3.up * 1.2f);
+
+    public override bool Update()
+    {
+        var ember = Story.Instance.Ember;
+        if (!_carrying)
+        {
+            if (ember.IsMoving || FlatDistance(Player, From) > PickUpDistance + Radius || !IsBall) return false;
+            _carrying = true;
+            _cold = 0f;
+            Chime(1.4f);
+            ember.Ride();
+            return false;
+        }
+
+        var ball = Ball;
+        ball.Snow = Mathf.Max(0f, ball.Snow - (Melting + MeltingShare * ball.Snow) * Time.deltaTime);
+        GameWorld.SetPlayer(ball);
+        if (ball.Snow > .15f && IsBall)
+        {
+            _cold = 0f;
+        }
+        else
+        {
+            if (_cold == 0f) UIManager.Instance.ShowTemporarySubtitle("~ The snow has melted! Roll in fresh snow ~");
+            _cold += Time.deltaTime;
+        }
+
+        if (_cold > Patience)
+        {
+            _carrying = false;
+            ember.RunTo(From + Vector3.up * 1.2f);
+            UIManager.Instance.ShowTemporarySubtitle("~ Ember flew back to the last fire to get warm ~");
+            return false;
+        }
+
+        return FlatDistance(Player, To) < 3f + Radius && Mathf.Abs(Player.y - To.y) < 5f;
+    }
+}
+
+/// Put beetles in the stew.
+public class FillPot : Step
+{
+    private readonly int _amount;
+
+    public FillPot(string title, int amount)
+    {
+        Title = title;
+        _amount = amount;
+    }
+
+    public override string Progress => $"{Pot.Instance.Beetles}/{_amount}";
+    public override Vector3? Target => GameWorld.GetPlayer<AfterTheFire.Inventory>().Beetles > 0
+        ? Pot.Instance.transform.position + Vector3.up * 2.5f
+        : null;
+
+    public override bool Update() => Pot.Instance.Beetles >= _amount && !Pot.Instance.IsBusy;
+}

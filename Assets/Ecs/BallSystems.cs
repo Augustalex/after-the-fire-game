@@ -19,15 +19,16 @@ namespace AfterTheFire
         public const uint Player = 1u << 10;
         public const uint Ground = Island | Terrain | Ice;
 
-        /// Collision matrix from DynamicsManager: trees ignore items and terrain.
+        /// Trees ignore items and terrain.
         public static CollisionFilter Filter(uint layer) => new CollisionFilter
         {
             BelongsTo = layer,
             CollidesWith = layer switch
             {
                 Tree => ~(Item | Terrain),
+                Player => ~Terrain,
                 Item => ~Tree,
-                Terrain => ~Tree,
+                Terrain => ~(Tree | Player), // The ball reads the snow grid instead.
                 _ => ~0u
             }
         };
@@ -39,251 +40,309 @@ namespace AfterTheFire
         };
     }
 
-    /// The rules from GroundCheck.cs.
     public static class GroundExtensions
     {
-        private const double TimeBeforeCountedAsOffGround = .25;
-
+        /// Still counts as on the ground for a moment after rolling off an edge.
         public static bool IsGrounded(this in Ground ground, double now, in BallSettings settings) =>
-            ground.Touching || ground.WasTouching || now - ground.LeftAt < settings.CoyoteTime;
+            ground.Touching || now - ground.LeftAt < settings.CoyoteTime && ground.LeftAt > ground.JumpedAt;
 
-        public static float TimeOffGround(this in Ground ground, double now) =>
-            ground.Touching ? 0f : (float) (now - ground.LeftAt);
-
-        public static bool IsOffGround(this in Ground ground, double now, in BallSettings settings) =>
-            !ground.IsGrounded(now, settings) && ground.TimeOffGround(now) > TimeBeforeCountedAsOffGround;
-
-        public static bool IsOn(this in Ground ground, GroundType type, double now, in BallSettings settings) =>
-            ground.Type == type && !ground.IsOffGround(now, settings);
-
-        public static bool JustLanded(this in Ground ground, double now) =>
-            ground.Touching && !ground.WasTouching && now - ground.LeftAt > TimeBeforeCountedAsOffGround;
+        public static bool IsOn(this in Ground ground, GroundType type) => ground.Touching && ground.Type == type;
     }
 
+    /// Finds what the ball rests on: the snow grid, or a solid surface below it.
     [UpdateInGroup(typeof(FixedStepSimulationSystemGroup))]
     [UpdateBefore(typeof(PhysicsSystemGroup))]
     public partial struct GroundCheckSystem : ISystem
     {
-        private const float RayLengthFactor = 4f;
+        /// Radius of the ball before scaling. The collider is exactly as big as the visible ball.
+        public const float BallRadius = .5f;
 
-        /// Radius of the ball's collider before scaling.
-        public const float BallRadius = .3f;
+        /// The ball stays in contact while the ground falls away by less than this, unless it flies off.
+        private const float Reach = .1f;
+        private const float FlyOffSpeed = 2.2f;
+        private const float SolidGap = .04f;
 
         [BurstCompile]
-        public void OnCreate(ref SystemState state) => state.RequireForUpdate<PhysicsWorldSingleton>();
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<PhysicsWorldSingleton>();
+            state.RequireForUpdate<SnowField>();
+        }
 
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            state.CompleteDependency();
             var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
+            ref readonly var field = ref SystemAPI.GetSingletonRW<SnowField>().ValueRO;
             var now = SystemAPI.Time.ElapsedTime;
 
-            foreach (var (ground, player, transform, events) in SystemAPI
-                         .Query<RefRW<Ground>, RefRO<Player>, RefRO<LocalTransform>, DynamicBuffer<GameEvent>>())
+            foreach (var (ground, player, transform, velocity, events) in SystemAPI
+                         .Query<RefRW<Ground>, RefRO<Player>, RefRO<LocalTransform>, RefRO<PhysicsVelocity>,
+                             DynamicBuffer<GameEvent>>())
             {
+                ref var g = ref ground.ValueRW;
+                g.WasTouching = g.Touching;
+                g.Landed = false;
                 if (player.ValueRO.Mode != PlayerMode.Ball) continue;
 
-                ref var g = ref ground.ValueRW;
-                var start = transform.ValueRO.Position + new float3(0f, BallRadius, 0f);
-                var ray = new RaycastInput
-                {
-                    Start = start,
-                    End = start - new float3(0f, BallRadius * RayLengthFactor, 0f),
-                    Filter = Layers.Query(Layers.Ground)
-                };
+                var position = transform.ValueRO.Position;
+                var radius = BallRadius * transform.ValueRO.Scale;
+                g.Touching = false;
+                g.Gap = float.MaxValue;
+                g.Normal = math.up();
 
-                g.WasTouching = g.Touching;
-                g.Touching = physics.CastRay(ray, out var hit);
-                if (g.Touching)
+                if (field.IsLoaded(position.xz)) TouchSnow(ref g, field, position, radius);
+                TouchSolid(ref state, ref g, physics, position, radius);
+
+                var away = math.dot(velocity.ValueRO.Linear, g.Normal);
+                var justJumped = now - g.JumpedAt < .1f;
+                // The physics engine keeps the ball a hair above solid ground, so that also counts as landing.
+                var resting = g.Type != GroundType.Snow && g.Gap < SolidGap && g.Normal.y > .4f && away < .5f;
+                g.Touching = g.Gap <= 0f || resting || g.Gap < Reach && g.WasTouching && away < FlyOffSpeed;
+                if (justJumped && away > 0f) g.Touching = false;
+
+                if (g.Touching && !g.WasTouching)
                 {
-                    var kind = SystemAPI.HasComponent<Surface>(hit.Entity)
-                        ? SystemAPI.GetComponent<Surface>(hit.Entity).Kind
-                        : SurfaceKind.Other;
-                    g.Type = kind switch
-                    {
-                        SurfaceKind.Ice => GroundType.Ice,
-                        SurfaceKind.Snow => GroundType.Snow,
-                        _ => GroundType.Other
-                    };
+                    g.Landed = true;
+                    g.Impact = math.max(0f, -away);
+                    if (g.Impact > 8f)
+                        events.Add(new GameEvent
+                            {Type = GameEventType.Landed, Position = position, Strength = g.Impact});
                 }
-
-                if (g.JustLanded(now))
-                    events.Add(new GameEvent {Type = GameEventType.Landed, Position = transform.ValueRO.Position});
 
                 if (g.WasTouching && !g.Touching) g.LeftAt = now;
             }
         }
+
+        private static void TouchSnow(ref Ground g, in SnowField field, float3 position, float radius)
+        {
+            field.Fit(position.xz, math.max(.5f, radius * .85f), out var height, out var normal);
+            g.Gap = (position.y - height) * normal.y - radius;
+            g.Normal = normal;
+            g.Type = GroundType.Snow;
+
+            // Far below the surface means the ball is under an island or in a cave, not in the snow.
+            if (g.Gap < -radius * 6f) g.Gap = float.MaxValue;
+        }
+
+        private void TouchSolid(ref SystemState state, ref Ground g, in PhysicsWorldSingleton physics, float3 position,
+            float radius)
+        {
+            const float margin = .04f;
+            const float reach = .5f;
+            if (!physics.SphereCast(position + math.up() * margin, radius * .92f, math.down(), reach + margin,
+                    out var hit, Layers.Query(Layers.Island | Layers.Ice | Layers.Default)))
+                return;
+
+            // Tops of trees and signs are no place to stand.
+            var kind = SystemAPI.HasComponent<Surface>(hit.Entity)
+                ? SystemAPI.GetComponent<Surface>(hit.Entity).Kind
+                : SurfaceKind.Other;
+            var gap = (hit.Fraction * (reach + margin) - margin) * hit.SurfaceNormal.y - radius * .08f;
+            if (gap >= g.Gap || hit.SurfaceNormal.y < .2f || kind is SurfaceKind.Tree or SurfaceKind.WaySign) return;
+
+            g.Gap = gap;
+            g.Normal = hit.SurfaceNormal;
+            g.Type = kind == SurfaceKind.Ice ? GroundType.Ice : GroundType.Other;
+        }
     }
 
-    /// Port of PlayerBallMover. That script ran every frame and added `force * Time.deltaTime`, which the physics step
-    /// multiplied by the fixed step again. Running once per step therefore uses `deltaTime * deltaTime`.
+    /// Moves the ball. Steering works towards a wanted velocity, so the same input always gives the same result, and the
+    /// shape of the snow does the rest: slopes push, tracks speed up and ramps throw the ball into the air.
     [UpdateInGroup(typeof(FixedStepSimulationSystemGroup))]
     [UpdateAfter(typeof(GroundCheckSystem))]
     [UpdateBefore(typeof(PhysicsSystemGroup))]
     public partial struct BallMoveSystem : ISystem
     {
-        private const float MaxJumpHeight = 8f;
-        private const float HoverForce = 2750f;
+        private const float HighestJump = 90f;
+
+        /// How much of the pull of a slope the ball can hold against.
+        private const float ClimbGrip = .85f;
 
         [BurstCompile]
-        public void OnCreate(ref SystemState state) => state.RequireForUpdate<BallSettings>();
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<BallSettings>();
+            state.RequireForUpdate<SnowField>();
+        }
 
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            state.CompleteDependency();
             var settings = SystemAPI.GetSingleton<BallSettings>();
+            ref readonly var field = ref SystemAPI.GetSingletonRW<SnowField>().ValueRO;
             var now = SystemAPI.Time.ElapsedTime;
             var deltaTime = SystemAPI.Time.DeltaTime;
 
-            foreach (var (ballRef, inputRef, groundRef, velocityRef, dampingRef, player, transform) in SystemAPI
+            foreach (var (ballRef, inputRef, groundRef, velocityRef, events, player, transform) in SystemAPI
                          .Query<RefRW<Ball>, RefRW<PlayerInput>, RefRW<Ground>, RefRW<PhysicsVelocity>,
-                             RefRW<PhysicsDamping>, RefRO<Player>, RefRO<LocalTransform>>())
+                             DynamicBuffer<GameEvent>, RefRO<Player>, RefRO<LocalTransform>>())
             {
                 ref var ball = ref ballRef.ValueRW;
                 ref var input = ref inputRef.ValueRW;
                 ref var ground = ref groundRef.ValueRW;
                 ref var velocity = ref velocityRef.ValueRW.Linear;
 
-                UpdateJumpButton(ref ball, ref input, now);
-                if (player.ValueRO.Mode != PlayerMode.Ball) continue;
-                if (player.ValueRO.InIntro) velocity = float3.zero;
-
-                if (ground.IsOffGround(now, settings))
+                if (input.JumpPressed) ball.JumpRequestedAt = now;
+                input.JumpPressed = false;
+                if (player.ValueRO.Mode != PlayerMode.Ball)
                 {
-                    dampingRef.ValueRW.Linear = settings.InAirDrag;
-                    velocity.y -= ExtraGravity(ground.TimeOffGround(now), settings) * deltaTime * deltaTime;
-                }
-                else
-                {
-                    dampingRef.ValueRW.Linear = Drag(ball, input, ground, now, settings);
+                    ball.JumpRequestedAt = double.MinValue;
+                    continue;
                 }
 
                 if (ball.StunTime > 0f) ball.StunTime -= deltaTime;
-                if (ball.StunTime > 0f || player.ValueRO.InIntro) continue;
+                var frozen = player.ValueRO.InIntro || player.ValueRO.Busy;
+                var move = ball.StunTime > 0f || frozen ? float2.zero : input.Move;
+                if (math.length(move) > 1f) move = math.normalize(move);
+                if (frozen) velocity.xz = 0f;
 
-                if (ground.IsGrounded(now, settings)) TrackMoveTime(ref ball, input, velocity, deltaTime);
-                Jump(ref ball, ref ground, ref velocity, input, transform.ValueRO.Position.y, now, deltaTime, settings);
-                Hover(ref velocity, ball, input, ground, now, deltaTime, settings);
-                Move(ref ball, ref velocity, input, ground, now, deltaTime, settings);
-            }
-        }
-
-        private static void UpdateJumpButton(ref Ball ball, ref PlayerInput input, double now)
-        {
-            if (input.JumpPressed && !ball.JumpHeld)
-            {
-                ball.JumpHeld = true;
-                ball.JumpRequestedAt = now;
-            }
-            else if (!input.Jump)
-            {
-                ball.JumpHeld = false;
-            }
-
-            input.JumpPressed = false;
-        }
-
-        private static float ExtraGravity(float timeOffGround, in BallSettings settings)
-        {
-            var growth = math.pow(timeOffGround * settings.GravityMultiplierBase, settings.GravityMultiplierExponent);
-            return settings.Gravity * math.clamp(1f + growth, 1f, settings.GravityMultiplierMax);
-        }
-
-        private static float Drag(in Ball ball, in PlayerInput input, in Ground ground, double now,
-            in BallSettings settings)
-        {
-            if (ground.IsOn(GroundType.Ice, now, settings)) return settings.OnIceDrag;
-            if (input.Sprint) return settings.BoostDrag;
-            return ball.Moving ? settings.MovingDrag : settings.StillDrag;
-        }
-
-        private static void TrackMoveTime(ref Ball ball, in PlayerInput input, float3 velocity, float deltaTime)
-        {
-            if (math.length(velocity) > 2f) ball.MoveTime += deltaTime;
-            else if (math.length(input.Move) < .25f) ball.MoveTime = 0f;
-
-            ball.BoostTime = input.Sprint ? ball.BoostTime + deltaTime : 0f;
-        }
-
-        private static void Jump(ref Ball ball, ref Ground ground, ref float3 velocity, in PlayerInput input,
-            float height, double now, float deltaTime, in BallSettings settings)
-        {
-            var grounded = ground.IsGrounded(now, settings);
-            if (!ball.JumpHeld || !(ball.JumpStarted || grounded))
-            {
-                if (!grounded) return;
-                ball.JumpStarted = false;
-                ball.JumpHeld = false;
-                return;
-            }
-
-            if (!ball.JumpStarted && now - ground.JumpedAt > settings.MinTimeBetweenJumps)
-            {
-                ball.JumpStarted = true;
-                ground.JumpedAt = now;
-                velocity += new float3(input.Move.x * settings.JumpDirectionalPush, settings.InitialJumpForce,
-                    input.Move.y * settings.JumpDirectionalPush);
-                return;
-            }
-
-            var timeJumping = (float) (now - ball.JumpRequestedAt);
-            if (timeJumping >= settings.JumpTime) return;
-
-            var force = height > MaxJumpHeight
-                ? settings.JumpForce * (height - MaxJumpHeight)
-                : settings.JumpForce * settings.JumpCurve.Value.Evaluate(timeJumping / settings.JumpTime);
-            velocity.y += force * deltaTime * deltaTime;
-        }
-
-        /// Letting go of snow in mid air gives a little lift.
-        private static void Hover(ref float3 velocity, in Ball ball, in PlayerInput input, in Ground ground, double now,
-            float deltaTime, in BallSettings settings)
-        {
-            if (input.Release > 0f && ball.Growth > .01f && ground.IsOffGround(now, settings))
-                velocity.y += HoverForce * deltaTime * deltaTime;
-        }
-
-        private static void Move(ref Ball ball, ref float3 velocity, in PlayerInput input, in Ground ground, double now,
-            float deltaTime, in BallSettings settings)
-        {
-            var direction = new float3(input.Move.x, 0f, input.Move.y);
-            if (math.all(direction == 0f))
-            {
-                if (ball.StopDelay < 0f)
+                if (ground.Touching)
                 {
-                    ball.StopDelay = .2f;
-                    ball.Moving = false;
+                    ball.Slamming &= ground.Landed;
+                    Roll(ref velocity, ball, ground, move, input, Grip(field, ground, velocity, transform.ValueRO),
+                        deltaTime, settings);
                 }
                 else
                 {
-                    ball.StopDelay -= deltaTime;
+                    Fly(ref velocity, ball, input, move, deltaTime, settings);
                 }
 
-                return;
+                if (!frozen && ball.StunTime <= 0f) Jump(ref ball, ref ground, ref velocity, events, transform.ValueRO.Position, now, settings);
+                velocity = math.clamp(velocity, -60f, 60f);
+
+                // The ball turns exactly as far as it rolls.
+                var radius = GroundCheckSystem.BallRadius * transform.ValueRO.Scale;
+                var spin = math.cross(ground.Touching ? ground.Normal : math.up(), velocity) / radius;
+                velocityRef.ValueRW.Angular = math.rotate(math.conjugate(transform.ValueRO.Rotation), spin);
             }
+        }
 
-            ball.Moving = true;
+        private struct Surface
+        {
+            /// How well the ball can push itself forward and brake.
+            public float Traction;
+            public float SpeedFactor;
+        }
 
-            var startBoost = math.max(0f, settings.MinSpeed - math.length(velocity)) / settings.MinSpeed *
-                             settings.StartBoost;
-            var force = math.normalize(direction) *
-                        (settings.Speed + startBoost + (input.Sprint ? settings.ShiftBoost : 0f));
+        private static Surface Grip(in SnowField field, in Ground ground, float3 velocity, in LocalTransform transform)
+        {
+            if (ground.Type == GroundType.Ice) return new Surface {Traction = .22f, SpeedFactor = 1.1f};
+            if (ground.Type != GroundType.Snow) return new Surface {Traction = 1f, SpeedFactor = 1f};
 
-            if (ground.IsOn(GroundType.Ice, now, settings))
+            // The ball packs the snow right in front of it, so look further ahead for an older track.
+            var ahead = math.normalizesafe(velocity.xz) * (transform.Scale + .7f);
+            var packed = field.PackedAt(transform.Position.xz + ahead);
+            return new Surface {Traction = 1f, SpeedFactor = 1f + .2f * packed};
+        }
+
+        private static void Roll(ref float3 velocity, in Ball ball, in Ground ground, float2 move, in PlayerInput input,
+            in Surface surface, float deltaTime, in BallSettings settings)
+        {
+            var normal = ground.Normal;
+            var into = math.dot(velocity, normal);
+            velocity -= normal * into;
+
+            // Only the part of gravity along the slope matters while something holds the ball up. The spines grip when the
+            // hedgehog steers uphill, so that every slope it can stand on can also be climbed.
+            var gravity = new float3(0f, -settings.RiseGravity, 0f);
+            var uphill = math.saturate(-math.dot(math.normalizesafe(normal.xz), move));
+            var grip = ClimbGrip * uphill * surface.Traction * math.smoothstep(.45f, .6f, normal.y);
+            velocity += (gravity - normal * math.dot(gravity, normal)) * ((1f - grip) * deltaTime);
+
+            var topSpeed = (input.Sprint ? settings.SprintSpeed : settings.RollSpeed) * surface.SpeedFactor *
+                           math.lerp(1f, 1.12f, ball.Growth);
+
+            // Building takes care: the ball slows down while it lays snow, so ramps get steep enough to use.
+            var building = input.Release > 0f && ball.Snow > 0f && ground.Type == GroundType.Snow;
+            if (building) topSpeed = settings.BuildSpeed * math.clamp(ball.BuildPace, .25f, 1f);
+            var wanted = new float3(move.x, 0f, move.y);
+            wanted -= normal * math.dot(wanted, normal);
+            var strength = math.length(move);
+            wanted = strength > .05f ? math.normalizesafe(wanted) * strength * topSpeed : float3.zero;
+
+            var speed = math.length(velocity);
+            float acceleration;
+            if (strength <= .05f)
             {
-                var wobble = ball.Random.NextFloat3Direction() * math.pow(ball.Random.NextFloat(), 1f / 3f);
-                force = force * settings.IceMovementMultiplier + wobble *
-                    ball.Random.NextFloat(settings.IceMinRandomMotion, settings.IceMaxRandomMotion);
+                // Steep slopes keep the ball rolling, gentle ones let it rest.
+                var steepness = math.sqrt(math.max(0f, 1f - normal.y * normal.y));
+                acceleration = settings.Braking * (1f - .85f * math.smoothstep(.15f, .4f, steepness));
+            }
+            else
+            {
+                var along = math.dot(velocity, wanted) / math.max(.01f, speed * math.length(wanted));
+                acceleration = math.lerp(settings.TurnAcceleration, settings.Acceleration, math.saturate(along)) *
+                               math.lerp(1f, .7f, ball.Growth);
+
+                // Speed gained downhill or from a jump is kept. Steering only turns it.
+                if (along > .3f && speed > topSpeed && !building)
+                    wanted = math.normalize(wanted) * math.max(topSpeed, speed * (1f - .5f * deltaTime));
             }
 
-            var airPenalty = ground.IsOffGround(now, settings) ? .3f : 1f;
-            velocity += force * (airPenalty * deltaTime * deltaTime);
+            // On top of a growing tower the ball stays where it is.
+            if (building && strength <= .05f && speed < 2f) velocity = float3.zero;
+            velocity = Approach(velocity, wanted, acceleration * surface.Traction * deltaTime);
+
+            // Sit on the surface: softly up when pressed into it, down when just above it.
+            if (ground.Gap < 0f) velocity += normal * math.min(-ground.Gap * 14f, 7f);
+            else velocity -= normal * math.min(ground.Gap / deltaTime * .5f, 4f);
+
+        }
+
+        private static void Fly(ref float3 velocity, in Ball ball, in PlayerInput input, float2 move, float deltaTime,
+            in BallSettings settings)
+        {
+            var rising = velocity.y > 0f && (input.Jump || !ball.Jumping);
+            var floating = input.Release > 0f && ball.Snow > .02f && velocity.y < 3f;
+            velocity.y -= (floating ? settings.RiseGravity * .25f : rising ? settings.RiseGravity : settings.FallGravity) *
+                          deltaTime;
+            if (ball.Slamming) return;
+
+            var flat = velocity.xz;
+            var speed = math.length(flat);
+            var strength = math.length(move);
+            if (strength <= .05f) return;
+            var top = math.max(input.Sprint ? settings.SprintSpeed : settings.RollSpeed, speed);
+            velocity.xz = Approach(new float3(flat.x, 0f, flat.y), new float3(move.x, 0f, move.y) * top,
+                settings.AirAcceleration * deltaTime).xz;
+        }
+
+        private static void Jump(ref Ball ball, ref Ground ground, ref float3 velocity,
+            DynamicBuffer<GameEvent> events, float3 position, double now, in BallSettings settings)
+        {
+            if (ground.Touching && now - ground.JumpedAt > .15f) ball.Jumping = false;
+            if (now - ball.JumpRequestedAt > settings.JumpBuffer || !ground.IsGrounded(now, settings) || ball.Jumping ||
+                position.y > HighestJump) return;
+
+            // Jumping right out of a slam turns its force around.
+            var bounce = ball.SlammedAt > 0d && now - ball.SlammedAt < .3d;
+            var thinAir = 1f + 1.4f * math.saturate((position.y - 15f) / 45f);
+            var height = (bounce ? settings.SlamJumpHeight : settings.JumpHeight) * thinAir;
+            var jump = math.sqrt(2f * settings.RiseGravity * height);
+            velocity.y = math.max(0f, velocity.y) * .8f + jump;
+            ball.Jumping = true;
+            ball.JumpRequestedAt = double.MinValue;
+            ball.SlammedAt = 0d;
+            ground.JumpedAt = now;
+            ground.Touching = false;
+            events.Add(new GameEvent
+                {Type = GameEventType.Jumped, Position = position, Strength = bounce ? 2f : 1f});
+        }
+
+        private static float3 Approach(float3 from, float3 to, float step)
+        {
+            var difference = to - from;
+            var distance = math.length(difference);
+            return distance <= step ? to : from + difference / distance * step;
         }
     }
 
     /// Remembers how fast the ball was going into the physics step.
     [UpdateInGroup(typeof(FixedStepSimulationSystemGroup))]
-    [UpdateAfter(typeof(BallMoveSystem))]
+    [UpdateAfter(typeof(SnowDeformSystem))]
     [UpdateBefore(typeof(PhysicsSystemGroup))]
     public partial struct IncomingVelocitySystem : ISystem
     {
@@ -295,82 +354,26 @@ namespace AfterTheFire
         }
     }
 
-    /// Port of PlayerGrower: the ball picks up snow while it rolls and shrinks while it lets go.
-    [UpdateInGroup(typeof(FixedStepSimulationSystemGroup))]
-    [UpdateAfter(typeof(PhysicsSystemGroup))]
-    public partial struct BallGrowSystem : ISystem
-    {
-        public const float MaxScale = 2f;
-
-        [BurstCompile]
-        public void OnCreate(ref SystemState state) => state.RequireForUpdate<BallSettings>();
-
-        [BurstCompile]
-        public void OnUpdate(ref SystemState state)
-        {
-            var settings = SystemAPI.GetSingleton<BallSettings>();
-            var now = SystemAPI.Time.ElapsedTime;
-            var deltaTime = SystemAPI.Time.DeltaTime;
-
-            foreach (var (ballRef, transform, player, input, ground, velocity) in SystemAPI
-                         .Query<RefRW<Ball>, RefRW<LocalTransform>, RefRO<Player>, RefRO<PlayerInput>, RefRO<Ground>,
-                             RefRO<PhysicsVelocity>>())
-            {
-                if (player.ValueRO.Mode != PlayerMode.Ball) continue;
-
-                ref var ball = ref ballRef.ValueRW;
-                ref var scale = ref transform.ValueRW.Scale;
-
-                if (scale > ball.StartScale) ball.Visible = true;
-                if (ball.StunTime > 0f || player.ValueRO.InIntro) continue;
-
-                if (input.ValueRO.Release > 0f)
-                {
-                    scale = math.clamp(scale - input.ValueRO.Release * deltaTime * .5f, ball.StartScale, MaxScale);
-                }
-                else if (ground.ValueRO.IsOn(GroundType.Snow, now, settings) &&
-                         math.length(velocity.ValueRO.Linear) > 1f)
-                {
-                    var moveTime = math.saturate(math.max(ball.MoveTime - .5f, 0f) / 12f);
-                    var rate = .004f + (input.ValueRO.Sprint ? 4f : .8f) * moveTime;
-
-                    ball.MaxSizeReached = scale >= MaxScale * .98f;
-                    scale = math.min(MaxScale, scale + rate * RoomToGrow(scale, ball.StartScale) * deltaTime);
-                }
-
-                ball.Growth = Progress(scale, ball.StartScale);
-            }
-        }
-
-        public static float Progress(float scale, float startScale) =>
-            math.saturate((scale - startScale) / (MaxScale - startScale));
-
-        /// 1 for a bare ball, easing to 0 at full size.
-        public static float RoomToGrow(float scale, float startScale) =>
-            math.saturate(SnowMath.OutSine(1f - Progress(scale, startScale)));
-    }
-
     public static class BallActions
     {
-        public static void ReleaseAllSnow(ref Ball ball, ref LocalTransform transform)
+        /// Drops part of the carried snow where the ball is.
+        public static void DropSnow(ref Ball ball, DynamicBuffer<SnowStamp> stamps, float2 position, float share)
         {
-            ball.MoveTime = 0f;
-            ball.BoostTime = 0f;
-            transform.Scale = ball.StartScale;
-            ball.Growth = 0f;
+            var amount = ball.Snow * share;
+            ball.Snow -= amount;
+            if (amount > .05f)
+                stamps.Add(new SnowStamp {Kind = SnowStampKind.Mound, Position = position, Size = amount});
         }
 
-        public static void ReleaseThirdOfSnow(ref Ball ball, ref LocalTransform transform)
+        /// Throws the ball back from what it hit.
+        public static void Bounce(ref Ball ball, ref PhysicsVelocity velocity, float3 from, float3 position,
+            in BallSettings settings)
         {
-            var amount = (BallGrowSystem.MaxScale - ball.StartScale) * .36f;
-            transform.Scale = math.clamp(transform.Scale - amount, ball.StartScale, BallGrowSystem.MaxScale);
-            ball.Growth = BallGrowSystem.Progress(transform.Scale, ball.StartScale);
-        }
-
-        public static void Bounce(ref Ball ball, ref PhysicsVelocity velocity, in BallSettings settings)
-        {
-            ball.StunTime = settings.TreeHitStunTime;
-            velocity.Linear -= velocity.Linear * settings.HitTreeReturnForce;
+            ball.StunTime = settings.HitStunTime;
+            var away = (position - from) * new float3(1f, 0f, 1f);
+            var speed = math.clamp(math.length(ball.IncomingVelocity.xz) * settings.HitBounce, 3f, 9f);
+            velocity.Linear = math.normalizesafe(away, -math.normalizesafe(ball.IncomingVelocity)) * speed +
+                              math.up() * 3f;
         }
     }
 }
