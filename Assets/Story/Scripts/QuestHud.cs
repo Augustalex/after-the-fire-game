@@ -39,6 +39,9 @@ public class QuestHud : MonoBehaviour
     private Paper _hintPaper;
     private TMP_Text _hintText;
     private float _hintUntil;
+    private float _hintOut;
+    private string _hintSaid;
+    private CanvasGroup _fade;
     private Coroutine _celebration;
     private float _unfoldedUntil;
     private float _ticked = -10f;
@@ -49,6 +52,7 @@ public class QuestHud : MonoBehaviour
     public void Build(Transform canvas)
     {
         _root = Ui.Box("Hud", canvas, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject;
+        _fade = _root.AddComponent<CanvasGroup>();
         var corner = new Vector2(0f, 1f);
         _note = Ui.Box("Note", _root.transform, corner, corner, new Vector2(10f, -10f), new Vector2(NoteWidth, 40f));
         _paper = Paper.Add(_note, Ui.Cream, 11);
@@ -152,7 +156,7 @@ public class QuestHud : MonoBehaviour
     private IEnumerator ShowNews(string news, float seconds, bool duringScene)
     {
         _news.gameObject.SetActive(false);
-        while (Story.Instance.Dialogue.IsOpen || Story.Instance.InScene && !duringScene) yield return null;
+        while (Story.Instance.Dialogue.IsOpen || (Story.Instance.InScene || Story.Instance.HasShows) && !duringScene) yield return null;
         var split = news.IndexOf('\n');
         _newsTitle.text = split < 0 ? news : news[..split];
         _newsText.text = split < 0 ? "" : news[(split + 1)..];
@@ -175,11 +179,14 @@ public class QuestHud : MonoBehaviour
     /// Something small to know, right now.
     public void Hint(string text, float seconds = 5f)
     {
-        _hintText.text = Ui.Keys(text);
+        _hintUntil = Time.time + seconds;
+        var said = Ui.Keys(text);
+        if (said == _hintSaid) return;
+        _hintSaid = said;
+        _hintText.text = said;
         var size = _hintText.GetPreferredValues(_hintText.text);
         _hint.sizeDelta = new Vector2(Mathf.Ceil(size.x + 22f), Mathf.Ceil(size.y + 11f));
         _hintPaper.Fit(_hint.sizeDelta);
-        _hintUntil = Time.time + seconds;
     }
 
     public void HideHint() => _hintUntil = 0f;
@@ -190,8 +197,14 @@ public class QuestHud : MonoBehaviour
     {
         var story = Story.Instance;
         var busy = story.Dialogue.IsOpen || story.InScene || story.Journal.IsOpen || !story.IsReady;
-        _hint.gameObject.SetActive(Time.time < _hintUntil && !story.Dialogue.IsOpen && !story.Journal.IsOpen);
-        _root.SetActive(!busy);
+
+        // Slips in from below.
+        _hintOut = Mathf.MoveTowards(_hintOut, Time.time < _hintUntil && !story.Dialogue.IsOpen && !story.Journal.IsOpen ? 1f : 0f,
+            Time.unscaledDeltaTime * 6f);
+        _hint.gameObject.SetActive(_hintOut > 0f);
+        _hint.anchoredPosition = new Vector2(0f, Mathf.Round(22f - (1f - _hintOut) * (1f - _hintOut) * 50f));
+        _fade.alpha = Mathf.MoveTowards(_fade.alpha, busy ? 0f : 1f, Time.unscaledDeltaTime * 6f);
+        _root.SetActive(_fade.alpha > 0f);
         if (busy)
         {
             // Time to read starts after the conversation.

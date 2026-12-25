@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 /// The truth about the bridge between the twins.
@@ -39,25 +40,48 @@ public partial class Story
             "Saga: Kotte. We're building that bridge. Nine logs. There are dead trees here too. GO!").For(TellSaga);
         Cast.Saga.Chat("Nine logs! Roll, Kotte, roll!");
 
-        yield return new BringLogs("Bring logs to the broken bridge", LogsForBridge, sign.transform.position).For(MendTheBridge);
+        yield return new BringLogs("Bring logs to the broken bridge", "Press {use} to put down the logs", LogsForBridge, sign.transform.position).For(MendTheBridge);
         bridge.Toggle();
-        sign.gameObject.SetActive(false);
-        if (!Restoring) SfxManager.Instance.PlaySfx("success", .5f);
+        if (Restoring) sign.gameObject.SetActive(false);
+        else Show(() => BuildTheBridge(bridge, sign));
 
         yield return new Scene(TwinsMeet);
-        PlaceTwinsTogether();
+        if (Restoring) PlaceTwinsTogether();
         Learned("twins are friends");
         Cast.Bo.Chat("She painted the mill. Blue. I said I hated it. I don't.", "Best bridge I've made. Five legs.");
         Cast.Saga.Chat("He cried. He says it was sawdust.", "I'm painting the bridge. Every plank a new colour. Bo hasn't noticed yet.");
     }
 
-        private static readonly Vector3 BridgeEnd = new(-92f, 0f, 116f);
+    private static readonly Vector3 BridgeEnd = new(-92f, 0f, 116f);
 
     private IEnumerator TwinsMeet()
     {
-        PlaceTwinsTogether();
-        var middle = (Cast.Bo.Body.transform.position + Cast.Saga.Body.transform.position) * .5f;
-        yield return CutTo(middle + new Vector3(7f, 3f, -5f), middle + Vector3.up, Vector3.up * .03f);
+        var (bo, saga) = MeetingPlaces;
+        var middle = (bo + saga) * .5f;
+
+        // One comes over the new bridge, and the other from the cliff.
+        var planks = FindFirstObjectByType<Bridge>().bridgeToggle.GetComponentsInChildren<Renderer>().Select(plank => plank.bounds.max)
+            .OrderBy(top => top.z).ToArray();
+        float OnBridge(Vector3 spot)
+        {
+            var ground = Props.Ground(spot.x, spot.z).y;
+            if (spot.z < planks[0].z - 2.5f || spot.z > planks[^1].z + .5f) return ground;
+            return Mathf.Max(ground, planks.OrderBy(top => Mathf.Abs(top.z - spot.z)).First().y - .1f);
+        }
+
+        if (!Dialogue.AutoAdvance)
+            StartCoroutine(Cast.Bo.Body.RollTo(new Vector3(planks[0].x, 0f, planks[0].z - 4f), bo, saga, 4f, OnBridge));
+        yield return TravelTo(middle + new Vector3(7.5f, 2.6f, -1f), middle + Vector3.up * .9f, new Vector3(-.1f, -.02f, .02f));
+        if (Dialogue.AutoAdvance)
+        {
+            PlaceTwinsTogether();
+        }
+        else
+        {
+            StartCoroutine(Cast.Saga.Body.RollTo(Props.Ground(saga.x + 3f, saga.z + 11f), saga, bo, 2.6f));
+            yield return Pause(3.4f);
+        }
+
         yield return Say(
             "Saga: You cut my bridge.",
             "Bo: I did.",
@@ -72,10 +96,45 @@ public partial class Story
         yield return CutBack();
     }
 
+    /// Log by log, from the carpenter's side to the painter's.
+    private IEnumerator BuildTheBridge(Bridge bridge, BridgeSign sign)
+    {
+        // The long ones on the sides hold the others down, so they come last.
+        var logs = bridge.bridgeToggle.GetComponentsInChildren<Renderer>()
+            .OrderBy(log => log.bounds.size.z > 3f).ThenBy(log => log.bounds.center.z).ToArray();
+        foreach (var log in logs) log.enabled = false;
+        var (first, last) = (logs[0].bounds.center, logs.Last(log => log.bounds.size.z <= 3f).bounds.center);
+        var middle = (first + last) * .5f;
+        yield return TravelTo(middle + new Vector3(15f, 7f, -9f), middle, new Vector3(-.5f, .1f, .9f), 1.3f);
+        Props.Vanish(sign.gameObject);
+        yield return Pause(.5f);
+        for (var i = 0; i < logs.Length; i++)
+        {
+            var log = logs[i].transform;
+            var (place, turn) = (log.position, log.rotation);
+            var note = .7f + .55f * i / logs.Length;
+            logs[i].enabled = true;
+            log.position = place + new Vector3(0f, 3.2f, 0f);
+            Props.Fly(log, place, turn, .3f, .5f, () =>
+            {
+                Sounds.Vary("knock", .7f, note);
+                Smoke.Dust(place, .8f, 4);
+            });
+            yield return Pause(Mathf.Lerp(.32f, .12f, i / (logs.Length * .6f)));
+        }
+
+        yield return Pause(.6f);
+        SfxManager.Instance.PlaySfx("success", .5f);
+        for (var i = 0; i < 5; i++) Firework.Sparkle(Vector3.Lerp(first, last, i / 4f) + Vector3.up, i, 14, 1.4f);
+        yield return Pause(1.5f);
+    }
+
+    private static (Vector3 bo, Vector3 saga) MeetingPlaces =>
+        (Props.Ground(BridgeEnd.x, BridgeEnd.z - 1.1f), Props.Ground(BridgeEnd.x, BridgeEnd.z + 1.1f));
+
     private void PlaceTwinsTogether()
     {
-        var bo = Props.Ground(BridgeEnd.x - 1.1f, BridgeEnd.z);
-        var saga = Props.Ground(BridgeEnd.x + 1.1f, BridgeEnd.z);
+        var (bo, saga) = MeetingPlaces;
         Place(Cast.Bo, bo, saga);
         Place(Cast.Saga, saga, bo);
     }

@@ -24,14 +24,10 @@ public static class GameWorld
     public static void SetPlayer<T>(T value) where T : unmanaged, IComponentData => Entities.SetComponentData(Player, value);
 }
 
-/// Implemented by scripts that react to the player entering an area. Replaces OnTriggerEnter, Stay and Exit.
+/// Implemented by scripts that react to the player entering an area. Replaces OnTriggerEnter and Exit.
 public interface IPlayerZone
 {
     void OnPlayerEnter(PlayerMode mode)
-    {
-    }
-
-    void OnPlayerStay(PlayerMode mode)
     {
     }
 

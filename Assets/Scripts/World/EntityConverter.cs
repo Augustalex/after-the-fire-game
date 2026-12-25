@@ -88,12 +88,12 @@ public class EntityConverter
     }
 
     /// Lets physics move the entity.
-    public void MakeDynamic(Entity entity, float mass, float angularDamping)
+    public void MakeDynamic(Entity entity, float mass, float damping, float angularDamping)
     {
         var collider = _entities.GetComponentData<PhysicsCollider>(entity).Value;
         _entities.AddComponentData(entity, PhysicsMass.CreateDynamic(collider.Value.MassProperties, mass));
         _entities.AddComponentData(entity, new PhysicsVelocity());
-        _entities.AddComponentData(entity, new PhysicsDamping {Angular = angularDamping});
+        _entities.AddComponentData(entity, new PhysicsDamping {Linear = damping, Angular = angularDamping});
         _entities.AddComponentData(entity, new PhysicsGravityFactor {Value = 1f});
         _entities.AddComponentData(entity, new Unity.Physics.GraphicsIntegration.PhysicsGraphicalSmoothing
             {ApplySmoothing = 1});

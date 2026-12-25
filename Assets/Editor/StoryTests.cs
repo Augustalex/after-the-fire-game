@@ -25,6 +25,8 @@ public class StoryTests
             Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("twins", Done), ("hill", Done)),
         nameof(FrostEndsInSpring) => Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("twins", Done), ("hill", Done),
             ("mountain", Done), ("stew", Done)),
+        nameof(BridgeIsBuiltWhenThePlayerSaysSo) => Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("hill", Done),
+            ("twins", 3)),
         nameof(GameIsSavedAndContinued) or nameof(StartingOverGivesANewGame) =>
             Save(("home", Done), ("carpenter", Done), ("hill", 8)),
         _ => null
@@ -79,6 +81,42 @@ public class StoryTests
         Assert.IsTrue(Quest("twins").IsDone, "The twins should have talked");
         Assert.IsTrue(UnityEngine.Object.FindFirstObjectByType<Bridge>().bridgeToggle.activeSelf, "The bridge should be built");
         Assert.AreEqual(2, GameWorld.GetPlayer<Items>().Beetles);
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator BridgeIsBuiltWhenThePlayerSaysSo()
+    {
+        var bridge = UnityEngine.Object.FindFirstObjectByType<Bridge>();
+        var step = (BringLogs) Quest("twins").Current;
+        Give((ref Items i) => i.Logs = step.Amount);
+        yield return StandAt(step.Place + Vector3.up);
+        yield return Seconds(2f);
+        Assert.IsFalse(bridge.bridgeToggle.activeSelf, "Nothing should happen by itself");
+        Assert.AreEqual(step.Amount, GameWorld.GetPlayer<Items>().Logs);
+        yield return PressUse();
+        yield return WaitFor(() => bridge.bridgeToggle.activeSelf, 10f, "the bridge to be built");
+        Assert.AreEqual(0, GameWorld.GetPlayer<Items>().Logs);
+    }
+
+    [UnityTest, Timeout(100000)]
+    public IEnumerator GreenSpreadsSlowly()
+    {
+        var island = UnityEngine.Object.FindObjectsByType<global::Island>().First(i => i.name == "Island_1");
+        var map = (Texture2D) Shader.GetGlobalTexture("_GrowthMap");
+        long Green() => map.GetRawTextureData<byte>().Where((_, i) => i % 2 == 1).Sum(spot => (long) spot);
+        island.ShowGreen(new[] {island.islandMesh.bounds.center});
+        var (began, before, steps) = (Time.time, Green(), 0);
+        while (Growth.IsBusy)
+        {
+            yield return Seconds(.5f);
+            var now = Green();
+            Assert.GreaterOrEqual(now, before);
+            if (now > before) steps++;
+            before = now;
+            Assert.Less(Time.time - began, 15f, "The green should get everywhere in the end");
+        }
+
+        Assert.Greater(steps, 5, "The green should spread bit by bit");
     }
 
     [UnityTest, Timeout(300000)]

@@ -43,6 +43,8 @@ public static class StoryAssetBuilder
         assets.cheer = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sfx and Music/AUDIENCE_Claps_and_Cheers_04_stereo.wav");
         assets.fireworks = AssetDatabase.LoadAssetAtPath<AudioClip>(
             "Assets/Sfx and Music/FIREWORKS_Segment_Rockets_Explode_03_stereo.wav");
+        assets.sounds = Directory.GetFiles(Folder + "Sounds", "*.wav")
+            .Select(path => AssetDatabase.LoadAssetAtPath<AudioClip>(path.Replace('\\', '/'))).ToArray();
         assets.snow = GetPackedSnow();
         EditorUtility.SetDirty(assets);
         AssetDatabase.SaveAssets();
@@ -52,8 +54,11 @@ public static class StoryAssetBuilder
     private static TMP_FontAsset GetFont()
     {
         const string path = Folder + "Font/Kotte.asset";
+        const string letterforms = Folder + "Font/Kotte.ttf";
+        if (File.Exists(path) && File.GetLastWriteTime(path) >= File.GetLastWriteTime(letterforms))
+            return AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
         AssetDatabase.DeleteAsset(path);
-        var source = AssetDatabase.LoadAssetAtPath<Font>(Folder + "Font/Kotte.ttf");
+        var source = AssetDatabase.LoadAssetAtPath<Font>(letterforms);
         var font = TMP_FontAsset.CreateFontAsset(source, 10, 2, UnityEngine.TextCore.LowLevel.GlyphRenderMode.RASTER, 256, 256);
         var letters = Enumerable.Range(32, 95).Select(i => (char) i).Except("$@^`{}").Concat("\u00e5\u00e4\u00f6\u00e9\u00c5\u00c4\u00d6\u2026\u2019\u2014\u2713\u25a1\u25ba\u25bc\u2665");
         font.TryAddCharacters(new string(letters.ToArray()), out var missing);

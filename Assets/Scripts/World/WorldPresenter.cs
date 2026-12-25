@@ -19,7 +19,6 @@ public class WorldPresenter : MonoBehaviour
     private PlayerInventory _inventory;
     private TreePlanter _planter;
     private SnowCamera _camera;
-    private EntityQuery _zones;
     private EntityQuery _npcBodies;
 
     public void Setup(ProceduralLandscapeGenerator source)
@@ -31,7 +30,6 @@ public class WorldPresenter : MonoBehaviour
         _planter = _player.GetComponent<TreePlanter>();
         _islands = FindObjectsByType<Island>().ToDictionary(i => i.Entity);
         _deadTrees = _islands.Values.SelectMany(i => i.trees).ToDictionary(t => t.Entity);
-        _zones = GameWorld.Entities.CreateEntityQuery(typeof(Zone));
         _npcBodies = GameWorld.Entities.CreateEntityQuery(typeof(WildNpcBody));
     }
 
@@ -49,8 +47,6 @@ public class WorldPresenter : MonoBehaviour
             if (change.Change == ZoneChange.Entered) listener.OnPlayerEnter(change.Mode);
             else listener.OnPlayerExit(change.Mode);
         }
-
-        ReportStays();
     }
 
     /// Handlers may change entities, which would invalidate the buffer, so take a copy first.
@@ -61,17 +57,6 @@ public class WorldPresenter : MonoBehaviour
         var events = buffer.AsNativeArray().ToArray();
         buffer.Clear();
         return events;
-    }
-
-    private void ReportStays()
-    {
-        using var entities = _zones.ToEntityArray(Allocator.Temp);
-        using var zones = _zones.ToComponentDataArray<Zone>(Allocator.Temp);
-        for (var i = 0; i < zones.Length; i++)
-        {
-            if (!zones[i].BallInside && !zones[i].HogInside) continue;
-            ZoneProxy.Find(entities[i])?.OnPlayerStay(zones[i].HogInside ? PlayerMode.Walking : PlayerMode.Ball);
-        }
     }
 
     /// Lost hedgehogs are skinned and animated, which Entities can't draw, so each gets a GameObject.
@@ -96,12 +81,14 @@ public class WorldPresenter : MonoBehaviour
             if (!GameWorld.Entities.Exists(entity))
             {
                 _deadTrees.Remove(entity);
+                tree.BreakUp();
                 Destroy(tree.gameObject);
             }
             else if (tree.Shaking)
             {
                 tree.transform.rotation = GameWorld.Entities.GetComponentData<LocalTransform>(entity).Rotation;
-                tree.Shaking = GameWorld.Entities.GetComponentData<Sway>(entity).Active;
+                tree.Shaking = GameWorld.Entities.GetComponentData<Sway>(entity).Active ||
+                               GameWorld.Entities.GetComponentData<AfterTheFire.DeadTree>(entity).IsFalling;
             }
         }
     }
@@ -179,13 +166,18 @@ public class WorldPresenter : MonoBehaviour
                 SfxManager.Instance.PlaySfx("collideWithTree", volume, true);
                 break;
             case GameEventType.DeadTreeFelled:
-                _deadTrees[change.Source].Shake();
-                SfxManager.Instance.PlaySfx("collideWithTreeSeedDrop", volume, true);
+                _deadTrees[change.Source].Fell();
+                SfxManager.Instance.PlaySfx("collideWithTree", volume, true);
+                break;
+            case GameEventType.DeadTreeLanded:
+                _deadTrees[change.Source].Land(change.Strength);
+                ShakeCamera(.2f + change.Strength * .15f);
                 break;
 
             case GameEventType.ItemCollected:
                 SfxManager.Instance.PlaySfx("seedPickup", .6f);
                 _inventory.ShowPickedUp((ItemKind) (int) change.Strength);
+                Props.PickUp((ItemKind) (int) change.Strength, change.Position);
                 break;
             case GameEventType.TreePlanted:
                 _planter.ShowPlanted(change.Position);
@@ -195,7 +187,7 @@ public class WorldPresenter : MonoBehaviour
                 _islands[change.Source].ShowFertile();
                 break;
             case GameEventType.IslandGreen:
-                _islands[change.Source].ShowGreen();
+                _islands[change.Source].ShowGreen(_planter.Planted);
                 break;
         }
     }

@@ -48,8 +48,8 @@ public partial class Story
             "Bo: Every chisel in its place. That's something.",
             "Bo: Now wood. The burnt trees are dead, but they're dry and straight. Knock them over at full speed.",
             "Bo: Fire takes, a carpenter gives back. Four logs and I'll have a workbench by supper.").For(BuildAWorkbench);
-        yield return new BringLogs("Fell burnt trees and bring Bo logs", LogsForWorkshop, Cast.Bo.Body.transform.position).For(BuildAWorkbench);
-        Props.Solid(Props.Stand("Workbench", WorkshopSpot.x, WorkshopSpot.y, 200f, 1.3f), .7f, .6f);
+        yield return new BringLogs("Fell burnt trees and bring Bo logs", "Press {use} to give Bo the logs", LogsForWorkshop, Cast.Bo.Body.transform.position).For(BuildAWorkbench);
+        Construct("Workbench", WorkshopSpot, 200f, 1.3f, .7f, .6f);
 
         yield return new Talk(Cast.Bo, "See what Bo is making",
             "Bo: There. It wobbles. Everything wobbles today.",
@@ -62,8 +62,7 @@ public partial class Story
         yield return new FillHole("Fill the hole in the sled track with snow. Hold {build}", HoleSpot, way).For(MendTheTrack);
         yield return new Scene(() => SledCrosses(sled)).For(MendTheTrack);
         Destroy(sled);
-
-        AddWindmill(WindmillSpot);
+        Construct("Windmill", WindmillSpot, 110f, 1.6f, 1.35f, 3.6f, AddSails);
         yield return new Talk(Cast.Bo, "Look at Bo's mill",
             "Bo: She turns! Listen to that. That's the sound of this island breathing.",
             "Kotte: Bo, what happened to the bridge over to Saga?",
@@ -73,7 +72,8 @@ public partial class Story
         yield return new ShakeCones("Run a big ball into a green tree to shake out a pine cone", 1).For(PlantAForest);
         yield return new PlantTrees(island, "Plant pine cones on Carpenter's Island").For(PlantAForest);
         Bloom(-88f, 60f, 34f, 56f, 45, 11);
-        Mood.Set(Mood.Kind.Clear);
+        Mood.Set(Mood.Kind.Clear, 12f);
+        WatchTheGreen(island);
 
         yield return new Talk(Cast.Bo, "Show Bo the saplings",
             "Bo: Look at them. No bigger than thumbs. I won't see them full grown.",
@@ -102,20 +102,35 @@ public partial class Story
         var way = new Vector3((TrackEnd - TrackStart).normalized.x, 0f, (TrackEnd - TrackStart).normalized.y);
         var middle = Props.Ground(HoleSpot.x, HoleSpot.y);
         var across = Vector3.Cross(Vector3.up, way);
+        yield return Fade(1f, .3f);
         StepAside(middle.x - across.x * 4.5f, middle.z - across.z * 4.5f);
-        Look(middle + across * 11f + way * 4f + Vector3.up * 5f, middle + way * 2f, way * .5f, 1f);
-        yield return Pause(1f);
+        Look(middle + across * 11f + way * 4f + Vector3.up * 5f, middle + way * 2f, way * .5f);
+        yield return Pause(.2f);
+        yield return Fade(0f, .4f);
+        yield return Pause(.4f);
         yield return Say("Kotte: Bo! It's flat! Let it come!", "Bo: Hmph. We'll see if it holds.");
-        SfxManager.Instance.PlaySfxWithPitch("collideWithTreeFire", .25f, .6f);
-        for (var along = -6.5f; along < 15f && !Dialogue.AutoAdvance; along += Time.deltaTime * 5f)
+        Sounds.Play("creak", .4f, .7f);
+        var speed = 0f;
+        var puffed = -7f;
+        for (var along = -6.5f; along < 15f && !Dialogue.AutoAdvance; along += Time.deltaTime * speed)
         {
+            // Heavy, so it takes a while to get going.
+            speed = Mathf.MoveTowards(speed, 5.5f, Time.deltaTime * 3f);
             Slide(sled.transform, middle + way * along, way);
+            if (along > puffed)
+            {
+                puffed = along + .7f;
+                Smoke.Dust(sled.transform.position - way * 1.2f, .5f, 4);
+                Sounds.Vary("whoosh", .12f, .6f);
+            }
             yield return null;
         }
 
         Cheer(.25f);
         yield return Say("Bo: It holds. Not bad, for a ball. Come up and see what I can do with those planks.");
-        yield return CutBack();
+
+        // The mill comes next.
+        yield return Fade(1f, .3f);
     }
 
     /// Lies on the snow as it is, front and back.
@@ -126,13 +141,11 @@ public partial class Story
         sled.SetPositionAndRotation((front + back) * .5f, Quaternion.LookRotation(front - back));
     }
 
-    private static void AddWindmill(Vector2 spot)
+    private static void AddSails(GameObject mill)
     {
-        const float scale = 1.6f;
-        const float yaw = 110f;
-        var mill = Props.Solid(Props.Stand("Windmill", spot.x, spot.y, yaw, scale), 1.35f, 3.6f);
         var rotor = Instantiate(Instance.assets.Find("WindmillRotor"), mill.transform);
         rotor.transform.localPosition = new Vector3(0f, 3.3f, 1.6f);
-        rotor.AddComponent<Spinning>();
+        Props.Pop(rotor);
+        rotor.AddComponent<Spinning>().easeIn = Instance.Restoring ? 0f : 4f;
     }
 }

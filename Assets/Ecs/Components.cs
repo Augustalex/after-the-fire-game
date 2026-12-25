@@ -57,6 +57,9 @@ namespace AfterTheFire
     {
         public Entity PineCone;
         public Entity Log;
+
+        /// The long side of a log.
+        public float3 LogAxis;
     }
 
     /// Movement tuning, copied from the PlayerData asset, and the skills the player has learned.
@@ -231,6 +234,9 @@ namespace AfterTheFire
     {
         public double HarvestedAt;
         public bool ConePending;
+
+        /// Towards whoever shook it, so that the cone lands where they can see it.
+        public float3 DropWay;
         public Random Random;
     }
 
@@ -247,6 +253,17 @@ namespace AfterTheFire
         public Entity Island;
         public bool LogsDropped;
         public Random Random;
+
+        /// Which way a felled tree goes over, and how far it can go before it lies on the ground.
+        public float3 FallWay;
+        public float FallTo;
+        public float FallAngle;
+        public float FallSpeed;
+
+        /// How long it has been lying there.
+        public float LyingFor;
+
+        public bool IsFalling => State == DeadTreeState.Felled && !LogsDropped;
     }
 
     /// One arm of a way sign. It turns towards its target when the sign is placed.
@@ -270,6 +287,9 @@ namespace AfterTheFire
     {
         public ItemKind Kind;
         public bool Collected;
+
+        /// How long it has been lying on the ground.
+        public float LyingFor;
     }
 
     /// Per-instance shader value for the cracks in the ice.
@@ -321,6 +341,7 @@ namespace AfterTheFire
         FireExtinguished,
         FireHitWithoutSnow,
         DeadTreeFelled,
+        DeadTreeLanded,
         ItemCollected,
         IslandFertile,
         IslandGreen,

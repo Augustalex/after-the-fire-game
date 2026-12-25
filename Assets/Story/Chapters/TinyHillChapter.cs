@@ -74,7 +74,8 @@ public partial class Story
             "Tuva: You look funny. Let's plant trees. Planting always cheers me up.").For(PlantAForest);
         yield return new PlantTrees(island, "Plant pine cones on Tiny Hill").For(PlantAForest);
         Bloom(101f, 93f, 56f, 50f, 60, 13);
-        Props.Solid(Props.Stand("House", FortSpot.x, FortSpot.y, 180f, .9f), 1.7f, 1.5f);
+        WatchTheGreen(island);
+        Construct("House", FortSpot, 180f, .9f, 1.7f, 1.5f);
 
         yield return new Talk(Cast.Tuva, "Admire Tuva's new den",
             "Tuva: A gang needs a den! Bo sent the planks. He says it's a loan. He's so nice when he's angry.",

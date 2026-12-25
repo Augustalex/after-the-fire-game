@@ -37,7 +37,10 @@ public abstract class Step
 
     public virtual void End()
     {
-        foreach (var prop in _props) Props.Vanish(prop);
+        // One after the other.
+        var i = 0;
+        foreach (var prop in _props)
+            if (prop) Props.Vanish(prop, i++ * .06f);
         _props.Clear();
     }
 
@@ -129,7 +132,8 @@ public class Scene : Step
 
     private IEnumerator Play()
     {
-        while (!Story.Instance.IsReady || Story.Instance.InScene || Story.Instance.Dialogue.IsOpen) yield return null;
+        while (!Story.Instance.IsReady || Story.Instance.InScene || Story.Instance.HasShows || Story.Instance.Dialogue.IsOpen)
+            yield return null;
         Story.Instance.InScene = true;
         yield return _play();
         Story.Instance.InScene = false;
@@ -186,15 +190,22 @@ public class PlantTrees : Step
     }
 }
 
-/// Collect logs and carry them somewhere.
+/// Collect logs, carry them somewhere, and hand them over.
 public class BringLogs : Step
 {
+    private const float Near = 5f;
+    private const float Thick = .4f;
+
     public readonly int Amount;
     public readonly Vector3 Place;
+    private readonly string _offer;
+    private bool _busy;
+    private bool _done;
 
-    public BringLogs(string title, int amount, Vector3 place)
+    public BringLogs(string title, string offer, int amount, Vector3 place)
     {
         Title = title;
+        _offer = offer;
         Amount = amount;
         Place = place;
     }
@@ -205,10 +216,41 @@ public class BringLogs : Step
 
     public override bool Update()
     {
-        if (Logs < Amount || (Player - Place).sqrMagnitude > 25f) return false;
-        GameManager.Instance.playerInventory.ConsumeWoodUpToAmount(Amount);
-        Chime(.7f);
-        return true;
+        if (_busy) return _done;
+        if (Logs < Amount || (Player - Place).magnitude > Near + Radius || !Story.Instance.Offer(_offer)) return false;
+        _busy = true;
+        Story.Instance.StartCoroutine(HandOver());
+        return false;
+    }
+
+    /// They end up in a pile, three in the bottom row.
+    private IEnumerator HandOver()
+    {
+        var away = Vector3.ProjectOnPlane(Player - Place, Vector3.up);
+        var toPlayer = away.magnitude < .3f ? Vector3.forward : away.normalized;
+        var along = Vector3.Cross(Vector3.up, toPlayer);
+        var spot = Place + toPlayer * Mathf.Min(1.3f, away.magnitude * .5f) + along * 1.6f;
+        var pile = Props.Ground(spot.x, spot.z);
+        pile.y = Mathf.Max(pile.y, Place.y - 1f);
+        (Vector3, Quaternion) InPile(int i)
+        {
+            var (row, before) = (0, 0);
+            for (var width = 4; i - before >= width && width > 1; width--) (row, before) = (row + 1, before + width);
+            var side = i - before - (4 - row - 1) * .5f;
+            return (pile + toPlayer * (side * Thick) + Vector3.up * (Thick * (.5f + row * .87f)),
+                Quaternion.LookRotation(Quaternion.Euler(0f, UnityEngine.Random.Range(-5f, 5f), 0f) * along));
+        }
+
+        yield return Story.Instance.HandOver(Amount, () =>
+        {
+            GameManager.Instance.playerInventory.ConsumeWoodUpToAmount(1);
+            return Own(Props.Copy(ItemKind.Log));
+        }, InPile, pile, (i, _) =>
+        {
+            Sounds.Vary("knock", .6f, .7f + i * .05f);
+            Smoke.Dust(InPile(i).Item1, .2f, 3);
+        });
+        _done = true;
     }
 }
 
@@ -220,6 +262,9 @@ public class GoTo : Step
     /// The height doesn't matter.
     public bool Flat;
 
+    /// What the player gets to do there. Without it, getting there is enough.
+    public string Ask;
+
     public GoTo(string title, Vector3 place, float radius = 5f)
     {
         Title = title;
@@ -228,7 +273,8 @@ public class GoTo : Step
     }
 
     public override Vector3? Target => Place + Vector3.up * (Flat ? 12f : 2f);
-    public override bool Update() => (Flat ? FlatDistance(Player, Place) : (Player - Place).magnitude) < _radius;
+    public override bool Update() => (Flat ? FlatDistance(Player, Place) : (Player - Place).magnitude) < _radius &&
+                                     (Ask == null || Story.Instance.Offer(Ask));
 }
 
 /// Roll until the ball is big enough.
@@ -289,7 +335,8 @@ public class Douse : Step
             Props.Vanish(_flames[i]);
             _flames[i] = null;
             _out++;
-            Smoke.Hiss(Fires[i]);
+            for (var k = 0; k < 2; k++) Smoke.Hiss(Fires[i] + Vector3.up * k, k * .2f);
+            Firework.Sparkle(Fires[i] + Vector3.up, 2, 12);
             SfxManager.Instance.PlaySfx("collideWithTreeFire", .6f, true);
         }
 
@@ -343,6 +390,8 @@ public class DigUp : Step
 
         if (FlatDistance(Player, Spot) > 6f || Lowest() > _bottom + Reach) return false;
         _found = .01f;
+        Smoke.Dust(Spot, .7f, 12);
+        Firework.Sparkle(_thing.transform.position + Vector3.up, 0, 22);
         Chime(1.2f);
         SfxManager.Instance.PlaySfx("success", .3f);
         return false;
@@ -393,6 +442,7 @@ public class Reach : Step
         _thing.transform.rotation = Quaternion.Euler(Mathf.Sin(Time.time * 1.7f) * 9f, 20f, Mathf.Cos(Time.time * 1.3f) * 9f);
         if (!IsBall || (Player - Place).magnitude > Radius + Near) return false;
         _got = .01f;
+        Firework.Sparkle(Place, 0, 22);
         Chime(1.2f);
         SfxManager.Instance.PlaySfx("success", .3f);
         return false;
@@ -698,6 +748,7 @@ public class Draw : Step
             if (!_marks[i]) continue;
             if (SnowAt(Dots[i]) is { } height) _marks[i].transform.position = new Vector3(Dots[i].x, height + .1f, Dots[i].z);
             if (FlatDistance(Player, Dots[i]) > Reach || Mathf.Abs(Player.y - _marks[i].transform.position.y) > 2f) continue;
+            Firework.Sparkle(_marks[i].transform.position, 0, 7);
             Props.Vanish(_marks[i]);
             _marks[i] = null;
             _left--;
@@ -711,6 +762,9 @@ public class Draw : Step
 /// Bring a snowball of a certain size and leave it there.
 public class LeaveBall : Step
 {
+    /// The ball that was left last, for whatever is made of it.
+    public static (Vector3 place, float size) Left { get; private set; }
+
     public readonly Vector3 Place;
     public readonly float Growth;
 
@@ -727,7 +781,14 @@ public class LeaveBall : Step
 
     public override bool Update()
     {
-        if (!IsBall || FlatDistance(Player, Place) > 2.6f || Ball.Growth < Growth) return false;
+        if (!IsBall || FlatDistance(Player, Place) > 3.4f || Ball.Growth < Growth ||
+            !Story.Instance.Offer("Press {use} to put your snow here")) return false;
+        Left = (Player, Radius * 2f);
+
+        // The hedgehog hops out, but stays rolled up.
+        var input = GameWorld.GetPlayer<AfterTheFire.PlayerInput>();
+        input.SwitchModePressed = false;
+        GameWorld.SetPlayer(input);
         var ball = Ball;
         ball.Snow = 0f;
         GameWorld.SetPlayer(ball);
@@ -737,6 +798,7 @@ public class LeaveBall : Step
         velocity.Linear = (away.sqrMagnitude > .01f ? away.normalized : Vector3.back) * 6f + Vector3.up * 5f;
         GameWorld.SetPlayer(velocity);
         SfxManager.Instance.PlaySfx("collideWithTreeFire", .5f);
+        Sounds.Play("whoosh", .5f, .8f);
         return true;
     }
 }
@@ -793,6 +855,8 @@ public class Race : Step
 
         if (FlatDistance(Player, Gates[_next]) > GateWidth) return false;
         Chime(1f + _next * .06f);
+        Props.Bump(_posts[_next]);
+        Firework.Sparkle(Player + Vector3.up, _next, 14, 1.4f);
         return ++_next == Gates.Length;
     }
 }
@@ -834,7 +898,8 @@ public class HitTargets : Step
             foreach (var ball in balls)
             {
                 if (((Vector3) ball.Position - Targets[i]).sqrMagnitude > Size * Size) continue;
-                Props.Vanish(_boards[i]);
+                Firework.Sparkle(Targets[i], i, 18, 1.3f);
+                Props.KnockOver(_boards[i]);
                 _boards[i] = null;
                 Chime(1f + .1f * i);
                 SfxManager.Instance.PlaySfx("collideWithTreeFire", .5f, true);
@@ -875,7 +940,11 @@ public class JumpThrough : Step
         _last = Player;
         var path = _last - from;
         var t = path.sqrMagnitude < .0001f ? 0f : Mathf.Clamp01(Vector3.Dot(Hoop - from, path) / path.sqrMagnitude);
-        return (from + path * t - Hoop).sqrMagnitude < 1.9f * 1.9f;
+        if ((from + path * t - Hoop).sqrMagnitude > 1.9f * 1.9f) return false;
+        for (var i = 0; i < 3; i++) Firework.Sparkle(Hoop, i, 16, 1.8f);
+        Sounds.Play("whoosh", .7f, 1.2f);
+        Chime(1.5f);
+        return true;
     }
 }
 
@@ -1001,5 +1070,12 @@ public class FillPot : Step
         ? Pot.Instance.transform.position + Vector3.up * 2.5f
         : null;
 
-    public override bool Update() => Pot.Instance.Beetles >= _amount && !Pot.Instance.IsBusy;
+    public override bool Update()
+    {
+        var pot = Pot.Instance;
+        var beetles = GameWorld.GetPlayer<AfterTheFire.Inventory>().Beetles;
+        if (pot.IsNear && !pot.IsBusy && beetles > 0 &&
+            Story.Instance.Offer($"Press {{use}} to put the {(beetles > 1 ? "beetles" : "beetle")} in the pot")) pot.TakeBeetles();
+        return pot.Beetles >= _amount && !pot.IsBusy;
+    }
 }

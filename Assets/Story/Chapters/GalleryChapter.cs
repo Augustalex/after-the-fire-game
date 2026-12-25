@@ -44,13 +44,13 @@ public partial class Story
 
         var spot = NaturalGround(SnowmanSpot.x, SnowmanSpot.y);
         yield return new LeaveBall("Leave a big ball for the snowman's belly", spot, .8f).For(MakeASnowman);
-        Props.Snowball(spot + Vector3.up * .8f, 2.3f);
+        RollIntoPlace(Props.Snowball(spot + Vector3.up * .8f, 2.3f));
         yield return new LeaveBall("Leave a medium ball for the chest", spot, .5f).For(MakeASnowman);
-        Props.Snowball(spot + Vector3.up * 2.4f, 1.6f);
+        RollIntoPlace(Props.Snowball(spot + Vector3.up * 2.4f, 1.6f));
         yield return new LeaveBall("Leave a small ball for the head", spot, .25f).For(MakeASnowman);
-        Props.Snowball(spot + Vector3.up * 3.5f, 1.05f);
-        Props.Add("SnowmanFace", spot + Vector3.up * 3.5f, 100f, 1.05f);
-        if (!Restoring) SfxManager.Instance.PlaySfx("success", .5f);
+        RollIntoPlace(Props.Snowball(spot + Vector3.up * 3.5f, 1.05f));
+        Show(() => LookAtTheSnowman(spot));
+        if (Restoring) Props.Add("SnowmanFace", spot + Vector3.up * 3.5f, 100f, 1.05f);
         Teach(Skill.BigBall);
 
         yield return new Talk(Cast.Saga, "Show Saga the snowman",
@@ -61,8 +61,9 @@ public partial class Story
             "Saga: ...Plant something green for me, please. I can't look at all this grey.").For(PlantAForest);
         yield return new PlantTrees(island, "Plant pine cones at the Gallery").For(PlantAForest);
         Bloom(-95f, 138f, 30f, 52f, 45, 12);
-        Props.Stand("Easel", EaselSpot.x, EaselSpot.y, 200f, 1.2f);
-        Props.Stand("Sculpture", SculptureSpot.x, SculptureSpot.y, 120f, 1.1f);
+        WatchTheGreen(island);
+        Construct("Easel", EaselSpot, 200f, 1.2f, .4f, .8f);
+        Construct("Sculpture", SculptureSpot, 120f, 1.1f, .5f, 1.6f);
 
         yield return new Talk(Cast.Saga, "Show Saga the green",
             "Saga: Green number one. Thank you. I'd forgotten it.",
@@ -83,6 +84,36 @@ public partial class Story
         var circle = Enumerable.Range(0, 19).Select(i => At(i * 20f, radius));
         var rays = Enumerable.Range(0, 6).SelectMany(i => new[] {At(i * 60f, 11f), At(i * 60f, 14f), At(i * 60f, 17f)});
         return circle.Take(18).Concat(rays);
+    }
+
+    /// The ball that the player left turns into a part of the snowman.
+    private void RollIntoPlace(GameObject part)
+    {
+        if (Restoring) return;
+        var (place, size) = (part.transform.position, part.transform.localScale);
+        part.transform.position = LeaveBall.Left.place;
+        part.transform.localScale = Vector3.one * LeaveBall.Left.size;
+        Props.Fly(part.transform, place, Random.rotation, .75f, .8f, () =>
+        {
+            Smoke.Dust(place - Vector3.up * size.y * .4f, size.x * .4f, 12);
+            Sounds.Play("crash", .35f, 1.5f);
+        }, size);
+    }
+
+    /// He gets his face last.
+    private IEnumerator LookAtTheSnowman(Vector3 spot)
+    {
+        HoldPlayer(true);
+        var head = spot + Vector3.up * 3.5f;
+        var front = Quaternion.Euler(0f, 100f, 0f) * Vector3.forward;
+        yield return TravelTo(spot + front * 7.5f + Vector3.up * 3f + Vector3.Cross(Vector3.up, front) * 1.5f, spot + Vector3.up * 2.2f,
+            Vector3.up * .1f, 1f);
+        yield return Pause(.5f);
+        Props.Add("SnowmanFace", head, 100f, 1.05f);
+        Firework.Sparkle(head, 0, 24, 1.5f);
+        Sounds.Play("pop", .8f, .8f);
+        SfxManager.Instance.PlaySfx("success", .5f);
+        yield return Pause(2.2f);
     }
 
     private IEnumerator LookAtTheSun()

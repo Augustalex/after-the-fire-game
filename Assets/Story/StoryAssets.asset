@@ -43,6 +43,7 @@ MonoBehaviour:
   - {fileID: 919132149155446097, guid: baa312a3f57da4d6ebe7d7a5692abf5d, type: 3}
   - {fileID: 919132149155446097, guid: 3d002a6e59e4c47fea6f54344501b008, type: 3}
   - {fileID: 919132149155446097, guid: e457aae52ed824fd2b55a95810d6d443, type: 3}
+  - {fileID: 919132149155446097, guid: 2ac23046d674d449c8aceaae3404c541, type: 3}
   - {fileID: 919132149155446097, guid: e995f8b7679454ca7bf4938a83c18c99, type: 3}
   flowers:
   - {fileID: 919132149155446097, guid: 29c64370441db46c39ea16bd865dd898, type: 3}
@@ -58,3 +59,12 @@ MonoBehaviour:
   - {fileID: 2800000, guid: 1319a312c8f59fd4f88ff348ddddaf02, type: 3}
   cheer: {fileID: 8300000, guid: 2b68167e1e8783c43a8b4cc85cbf2cdf, type: 3}
   fireworks: {fileID: 8300000, guid: a57dd5a6901548c43bbcbc6ffe0abbc0, type: 3}
+  sounds:
+  - {fileID: 8300000, guid: 3cf57f4ba8bba4f36820c55d267d53ff, type: 3}
+  - {fileID: 8300000, guid: 2fc5a6772de3e4d2e9976faa273cb312, type: 3}
+  - {fileID: 8300000, guid: f598e7ab930c14ee58c033f42d042da9, type: 3}
+  - {fileID: 8300000, guid: 0ff98bc7e17ba480f973d34ce822cd7d, type: 3}
+  - {fileID: 8300000, guid: 6038330da2b634ea7bea54943d6b42cb, type: 3}
+  - {fileID: 8300000, guid: fce7266840385472eb447c3c9e759d68, type: 3}
+  - {fileID: 8300000, guid: 49d48688e3d5f49b1af999be667419ee, type: 3}
+  - {fileID: 8300000, guid: 7499a77d4b1e04d91ae5827a89344357, type: 3}

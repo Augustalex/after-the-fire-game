@@ -19,6 +19,9 @@ public partial class Story
     private static WorldStreamingSystem Streaming =>
         World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<WorldStreamingSystem>();
 
+    /// The middle of the snow that is loaded.
+    public static float3 LoadedAround => Streaming.Focus ?? GameWorld.GetPlayer<LocalToWorld>().Position;
+
     private static Vector3 PlayerPosition => GameWorld.GetPlayer<LocalToWorld>().Position;
 
     // ---- Views ----------------------------------------------------------------------------------
@@ -153,12 +156,12 @@ public partial class Story
     }
 
     /// Trees, pots and the like that could stand in the way.
-    private static List<Bounds> ThingsAround(Vector3 middle, Transform who)
+    private static List<Bounds> ThingsAround(Vector3 middle, Transform who, float reach = 9f, float largest = 12f)
     {
         var hog = FindFirstObjectByType<PlayerModeController>().transform;
         return FindObjectsByType<Renderer>()
             .Where(thing => thing is MeshRenderer or SkinnedMeshRenderer &&
-                            (thing.transform.position - middle).magnitude < 9f && thing.bounds.size.magnitude is > .8f and < 12f &&
+                            (thing.transform.position - middle).magnitude < reach && thing.bounds.size.magnitude > .8f && thing.bounds.size.magnitude < largest &&
                             !thing.transform.IsChildOf(who) && !thing.transform.IsChildOf(hog))
             .Select(thing => thing.bounds).ToList();
     }

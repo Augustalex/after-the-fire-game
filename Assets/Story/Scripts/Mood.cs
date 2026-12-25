@@ -112,6 +112,10 @@ public class Mood : MonoBehaviour
         if (camera.name == MinimapCamera) RenderSettings.fog = true;
     }
 
+    /// How much of the fog there is. Less of it lets the player see something big from far away.
+    public float Haze { get; set; } = 1f;
+    private float _haze = 1f;
+
     public void Set(Kind kind, float seconds = 6f)
     {
         Current = kind;
@@ -126,6 +130,12 @@ public class Mood : MonoBehaviour
     {
         if (_snowfall && Camera.main) _snowfall.transform.position = Camera.main.transform.position + Vector3.up * 12f;
         if (_stars && Camera.main) _stars.transform.position = Camera.main.transform.position;
+        if (_haze != Haze)
+        {
+            _haze = Mathf.MoveTowards(_haze, Haze, Time.deltaTime * .6f);
+            RenderSettings.fogDensity = _now.Density * _haze;
+        }
+
         if (_progress >= 1f) return;
         _progress = Mathf.Min(1f, _progress + Time.deltaTime / _duration);
         var t = Mathf.SmoothStep(0f, 1f, _progress);
@@ -142,7 +152,7 @@ public class Mood : MonoBehaviour
     private void Apply()
     {
         RenderSettings.fogColor = _now.Fog;
-        RenderSettings.fogDensity = _now.Density;
+        RenderSettings.fogDensity = _now.Density * _haze;
         RenderSettings.ambientSkyColor = _now.Ambient;
         RenderSettings.ambientEquatorColor = _now.Ambient * .85f;
         RenderSettings.ambientGroundColor = _now.Ambient * .6f;
@@ -213,6 +223,7 @@ public class Mood : MonoBehaviour
         wind.z = new ParticleSystem.MinMaxCurve(-1f);
         var renderer = particles.GetComponent<ParticleSystemRenderer>();
         renderer.sharedMaterial = flake;
+        renderer.maxParticleSize = .012f;
         return particles;
     }
 }

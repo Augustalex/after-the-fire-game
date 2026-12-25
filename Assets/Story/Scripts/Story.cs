@@ -73,6 +73,7 @@ public partial class Story : MonoSingleton<Story>
         Cast.Maj.Body = FindObjectsByType<Npc>().First(npc => !npc.islandNpc);
 
         ReservePlaces();
+        Growth.Create(transform, _islands["Island_1"]);
     }
 
     private IEnumerator Start()
@@ -94,6 +95,7 @@ public partial class Story : MonoSingleton<Story>
         // Props are placed on the ground, which has to exist first.
         var landscape = FindFirstObjectByType<ProceduralLandscapeGenerator>();
         while (!landscape.IsReady()) yield return null;
+        FarSnow.Create(transform, landscape.terrainTemplate.GetComponentInChildren<MeshRenderer>().sharedMaterial, landscape.viewDistance);
         Begin(SaveGame.Loaded);
         foreach (var island in _islands.Values) Smoke.RiseFrom(island);
         while (GameWorld.GetPlayer<Player>().InIntro) yield return null;
@@ -205,12 +207,17 @@ public partial class Story : MonoSingleton<Story>
     {
         if (!IsReady || !GameWorld.IsAlive) return;
 
-        if (!InScene) MoveQuestsOn();
+        if (!InScene && !HasShows) MoveQuestsOn();
+        if (!InScene && HasShows && !Dialogue.IsOpen) StartCoroutine(RunShows());
+        else if (!InScene && _lookedAway) EndLook();
+        _lookedAway &= InScene;
+        ShowOffers();
+        Ui.Bars = Mathf.MoveTowards(Ui.Bars, _view ? 1f : 0f, Time.deltaTime * 3.5f);
         if (Ui.NextQuestPressed && !Dialogue.IsOpen && !Journal.IsOpen) ShowNextOrUnfold();
         if (Shown is not {IsVisible: true}) ShowNext();
         Hud.Show(Shown);
 
-        if (_near.Count > 0 && CanTalk && (_wantsToTalk || Ui.TalkPressed && Time.time - _spokeAt > .5f))
+        if (_near.Count > 0 && CanTalk && _offeredIn != Time.frameCount && (_wantsToTalk || Ui.TalkPressed && Time.time - _spokeAt > .5f))
             StartCoroutine(Converse(ChooseSpeaker()));
         if (Time.time > _nextSave) SaveNow();
     }
@@ -282,7 +289,7 @@ public partial class Story : MonoSingleton<Story>
     // ---- Talking --------------------------------------------------------------------------------
 
     private float _spokeAt = -10f;
-    private bool CanTalk => !InScene && !Dialogue.IsOpen && GameWorld.GetPlayer<Player>().Mode == PlayerMode.Walking;
+    private bool CanTalk => !InScene && !HasShows && !Dialogue.IsOpen && GameWorld.GetPlayer<Player>().Mode == PlayerMode.Walking;
 
     public void PlayerCame(Npc npc, PlayerMode mode)
     {
@@ -397,6 +404,13 @@ public partial class Story : MonoSingleton<Story>
         if (!Restoring) SfxManager.Instance.audioSource.PlayOneShot(assets.cheer, volume);
     }
 
+    /// Rolls in from somewhere else. Whoever restores a game finds them there.
+    private void Arrive(Person who, Vector3 position, Vector3 facing, Vector3 from, float seconds = 1.7f)
+    {
+        if (Restoring || Dialogue.AutoAdvance) Place(who, position, facing);
+        else StartCoroutine(who.Body.RollTo(from, position, facing, seconds));
+    }
+
     /// Moves a character, for instance when they go to see someone.
     private static void Place(Person who, Vector3 position, Vector3 facing)
     {
@@ -424,7 +438,7 @@ public partial class Story : MonoSingleton<Story>
     }
 
     /// Scatters flowers over an island.
-    private void Bloom(float x, float z, float width, float length, int count, uint seed)
+    private void Bloom(float x, float z, float width, float length, int count, uint seed, bool waitForGreen = true)
     {
         var random = new Unity.Mathematics.Random(seed);
         for (var i = 0; i < count; i++)
@@ -435,7 +449,8 @@ public partial class Story : MonoSingleton<Story>
             var flower = Instantiate(kind, new Vector3(spot.x, height, spot.y), Quaternion.Euler(0f, random.NextFloat(360f), 0f),
                 transform);
             flower.transform.localScale = Vector3.one * random.NextFloat(.8f, 1.4f);
-            Props.Pop(flower);
+            if (waitForGreen) Growth.Sprout(flower.transform);
+            else Props.Pop(flower, random.NextFloat(.4f, 1.6f));
         }
     }
 }

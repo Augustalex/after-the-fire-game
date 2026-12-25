@@ -10,14 +10,14 @@ public static class Props
     private const float PopTime = .5f;
     private static float _fullSize = 1f;
 
-    public static GameObject Add(string model, Vector3 position, float yaw = 0f, float scale = 1f)
+    public static GameObject Add(string model, Vector3 position, float yaw = 0f, float scale = 1f, bool pop = true)
     {
         var prop = Object.Instantiate(Story.Instance.assets.Find(model), position, Quaternion.Euler(0f, yaw, 0f),
             Story.Instance.transform);
         prop.name = model;
         prop.transform.localScale = Vector3.one * scale;
         _fullSize = scale;
-        Pop(prop);
+        if (pop) Pop(prop);
         return prop;
     }
 
@@ -54,21 +54,70 @@ public static class Props
         ball.transform.SetParent(Story.Instance.transform);
         ball.transform.SetPositionAndRotation(position, UnityEngine.Random.rotation);
         ball.transform.localScale = Vector3.one * diameter;
-        Pop(ball);
         return ball;
     }
 
     /// Lets the thing grow into place with a bounce, unless a saved game is being restored.
-    public static void Pop(GameObject thing)
+    public static void Pop(GameObject thing, float seconds = PopTime)
     {
-        if (!Story.Instance.Restoring) Story.Instance.StartCoroutine(Grow(thing.transform, thing.transform.localScale));
+        if (!Story.Instance.Restoring) Story.Instance.StartCoroutine(Grow(thing.transform, thing.transform.localScale, seconds));
     }
 
-    public static void Vanish(GameObject thing)
+    public static void Vanish(GameObject thing, float delay = 0f)
     {
         if (!thing) return;
         if (Story.Instance.Restoring) Object.Destroy(thing);
-        else Story.Instance.StartCoroutine(Shrink(thing.transform, thing.transform.localScale));
+        else Story.Instance.StartCoroutine(Shrink(thing.transform, delay));
+    }
+
+    /// Flies in an arc from where it is, and spins on the way.
+    public static void Fly(Transform thing, Vector3 to, Quaternion turn, float seconds, float height, System.Action landed = null,
+        Vector3? size = null) =>
+        Story.Instance.StartCoroutine(Throw(thing, () => to, turn, size ?? thing.localScale, seconds, height, landed));
+
+    /// The thing that was just picked up jumps to the hedgehog and disappears there.
+    public static void PickUp(ItemKind kind, Vector3 from)
+    {
+        var thing = Copy(kind);
+        if (!thing) return;
+        thing.transform.position = from;
+        Story.Instance.StartCoroutine(Throw(thing.transform, Bag, UnityEngine.Random.rotation, thing.transform.localScale * .25f, .32f, 1.5f,
+            () => Object.Destroy(thing)));
+    }
+
+    private static Vector3 Bag() => (Vector3) GameWorld.GetPlayer<Unity.Transforms.LocalToWorld>().Position + Vector3.up * .4f;
+
+    /// A log or a cone to look at, without anything to bump into.
+    public static GameObject Copy(ItemKind kind)
+    {
+        var model = kind == ItemKind.Log ? Object.FindFirstObjectByType<TemplateLibrary>()?.logTemplate : GreenTrees.Cone;
+        if (!model) return null;
+        var copy = new GameObject(kind.ToString());
+        copy.transform.SetParent(Story.Instance.transform);
+        foreach (var look in model.GetComponentsInChildren<MeshRenderer>())
+        {
+            var part = new GameObject("Look").transform;
+            part.gameObject.AddComponent<MeshFilter>().sharedMesh = look.GetComponent<MeshFilter>().sharedMesh;
+            part.gameObject.AddComponent<MeshRenderer>().sharedMaterials = look.sharedMaterials;
+            part.SetParent(copy.transform, false);
+            part.localPosition = model.transform.InverseTransformPoint(look.transform.position);
+            part.localRotation = Quaternion.Inverse(model.transform.rotation) * look.transform.rotation;
+            part.localScale = look.transform.lossyScale;
+        }
+
+        return copy;
+    }
+
+    /// Falls over backwards, lies there for a moment and is gone.
+    public static void KnockOver(GameObject thing)
+    {
+        if (thing) Story.Instance.StartCoroutine(FallBack(thing.transform));
+    }
+
+    /// Bounces, because somebody touched it.
+    public static void Bump(GameObject thing)
+    {
+        if (thing) Story.Instance.StartCoroutine(Wobble(thing.transform, thing.transform.localScale));
     }
 
     /// The highest solid ground at a spot. Works before the snow there has been loaded.
@@ -94,9 +143,9 @@ public static class Props
         return true;
     }
 
-    private static IEnumerator Grow(Transform thing, Vector3 size)
+    private static IEnumerator Grow(Transform thing, Vector3 size, float seconds)
     {
-        for (var t = 0f; t < 1f && thing; t += Time.deltaTime / PopTime)
+        for (var t = 0f; t < 1f && thing; t += Time.deltaTime / seconds)
         {
             // Overshoots a little before it settles.
             var s = t - 1f;
@@ -107,8 +156,72 @@ public static class Props
         if (thing) thing.localScale = size;
     }
 
-    private static IEnumerator Shrink(Transform thing, Vector3 size)
+    private static IEnumerator Throw(Transform thing, System.Func<Vector3> to, Quaternion turn, Vector3 size, float seconds,
+        float height, System.Action landed)
     {
+        var (from, start, before) = (thing.position, thing.rotation, thing.localScale);
+        var axis = UnityEngine.Random.onUnitSphere;
+        for (var t = 0f; t < 1f && thing; t += Time.deltaTime / seconds)
+        {
+            thing.position = Vector3.Lerp(from, to(), t) + Vector3.up * (4f * t * (1f - t) * height);
+            thing.rotation = Quaternion.Slerp(start, turn, t) * Quaternion.AngleAxis((1f - t) * 360f, axis);
+            thing.localScale = Vector3.Lerp(before, size, t);
+            yield return null;
+        }
+
+        if (thing)
+        {
+            thing.SetPositionAndRotation(to(), turn);
+            thing.localScale = size;
+        }
+
+        landed?.Invoke();
+    }
+
+    private static IEnumerator FallBack(Transform thing)
+    {
+        var upright = thing.rotation;
+        var speed = 5f;
+        for (var angle = 0f; angle < 88f || speed > 60f;)
+        {
+            if (!thing) yield break;
+            speed += Mathf.Sin((angle + 12f) * Mathf.Deg2Rad) * 1100f * Time.deltaTime;
+            angle += speed * Time.deltaTime;
+            if (angle >= 88f)
+            {
+                Smoke.Dust(thing.position - thing.forward, .6f, 6);
+                Sounds.Vary("knock", .4f, .8f, thing.position);
+                (angle, speed) = (88f, speed * -.25f);
+                if (speed > -40f) break;
+            }
+
+            thing.rotation = upright * Quaternion.Euler(-angle, 0f, 0f);
+            yield return null;
+        }
+
+        if (thing) Vanish(thing.gameObject, 1.2f);
+    }
+
+    private static IEnumerator Wobble(Transform thing, Vector3 size)
+    {
+        for (var t = 0f; t < 1f && thing; t += Time.deltaTime / .6f)
+        {
+            var swing = Mathf.Sin(t * 19f) * (1f - t) * (1f - t) * .22f;
+            thing.localScale = Vector3.Scale(size, new Vector3(1f - swing * .5f, 1f + swing, 1f - swing * .5f));
+            yield return null;
+        }
+
+        if (thing) thing.localScale = size;
+    }
+
+    private static IEnumerator Shrink(Transform thing, float delay)
+    {
+        for (; delay > 0f; delay -= Time.deltaTime) yield return null;
+        if (!thing) yield break;
+
+        // A fire would go on flickering at its full size.
+        if (thing.GetComponent<Flickering>() is { } flickering) flickering.enabled = false;
+        var size = thing.localScale;
         for (var t = 1f; t > 0f && thing; t -= Time.deltaTime / .3f)
         {
             thing.localScale = size * t;
@@ -139,7 +252,17 @@ public class Floating : MonoBehaviour
 public class Spinning : MonoBehaviour
 {
     public Vector3 degrees = new(0f, 0f, 40f);
-    private void Update() => transform.Rotate(degrees * Time.deltaTime, Space.Self);
+
+    /// How long it takes to get going.
+    public float easeIn;
+    private float _age;
+
+    private void Update()
+    {
+        _age += Time.deltaTime;
+        var speed = easeIn <= 0f ? 1f : Mathf.SmoothStep(0f, 1f, _age / easeIn);
+        transform.Rotate(degrees * (speed * Time.deltaTime), Space.Self);
+    }
 }
 
 /// Flickers like a fire.

@@ -101,6 +101,16 @@ public static class PlayBot
         return all[0];
     }
 
+    /// Takes up what the game offers to do here.
+    public static IEnumerator PressUse()
+    {
+        yield return WaitFor(() => !Story.Instance.InScene, 60f, "the scene to end");
+        yield return Seconds(.6f);
+        yield return WaitFor(() => !Story.Instance.InScene, 60f, "the conversation to end");
+        Ui.BotPressesIn = Time.frameCount + 1;
+        yield return Seconds(.1f);
+    }
+
     public static IEnumerator BecomeBall()
     {
         yield return WaitFor(() => !GameWorld.GetPlayer<Player>().Busy, 60f, "the conversation to end");
@@ -387,10 +397,12 @@ public static class PlayBot
             case BringLogs logs:
                 Give((ref Items i) => i.Logs = logs.Amount);
                 yield return StandAt(logs.Place + Vector3.up);
+                yield return PressUse();
                 break;
             case GoTo go:
                 if (go.Flat) yield return BallAt(go.Place + Vector3.back * 30f, 1f);
                 else yield return StandAt(go.Place + Vector3.up);
+                if (go.Ask != null) yield return PressUse();
                 break;
             case GrowBall:
                 yield return BallAt(OnSnow(), .5f);
@@ -448,6 +460,7 @@ public static class PlayBot
                 break;
             case LeaveBall leave:
                 yield return BallAt(leave.Place, Settings.MaxScale);
+                yield return PressUse();
                 break;
             case Race race:
                 yield return BallAt(race.Gates[0] - (race.Gates[1] - race.Gates[0]).normalized * 12f, 1.5f);
@@ -472,6 +485,7 @@ public static class PlayBot
                 break;
             case FillPot:
                 yield return StandAt(Pot.Instance.transform.position + Vector3.up * 1.5f);
+                yield return PressUse();
                 break;
         }
     }

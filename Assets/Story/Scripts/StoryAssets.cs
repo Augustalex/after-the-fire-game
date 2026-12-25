@@ -19,6 +19,18 @@ public class StoryAssets : ScriptableObject
     public AudioClip cheer;
     public AudioClip fireworks;
 
+    /// Made by Art/story_sounds.py.
+    public AudioClip[] sounds;
+
+    public AudioClip FindSound(string sound)
+    {
+        foreach (var candidate in sounds)
+            if (candidate.name == sound)
+                return candidate;
+        Debug.LogError($"There is no sound called {sound}");
+        return null;
+    }
+
     public GameObject Find(string model)
     {
         foreach (var candidate in models)

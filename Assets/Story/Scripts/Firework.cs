@@ -24,6 +24,20 @@ public static class Firework
         Object.Destroy(sparks.gameObject, 3f);
     }
 
+    /// A handful of small stars, for something that went well.
+    public static void Sparkle(Vector3 position, int colour, int count = 16, float size = 1f)
+    {
+        if (Story.Instance.Restoring) return;
+        var sparks = Create("Sparkle", position, Colours[colour % Colours.Length]);
+        var main = sparks.main;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(.5f, 1.1f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(2f * size, 5f * size);
+        main.startSize = new ParticleSystem.MinMaxCurve(.1f, .24f);
+        main.gravityModifier = .5f;
+        sparks.Emit(count);
+        Object.Destroy(sparks.gameObject, 1.5f);
+    }
+
     /// Follows the rocket until it is destroyed.
     public static void Trail(Transform rocket)
     {

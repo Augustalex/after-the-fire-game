@@ -26,7 +26,7 @@ The snow is real. The ball grows by picking it up, leaves tracks that stay, and 
 | Jump | Space | A |
 | Dig | Left mouse button or C | RT |
 | Lay snow | Ctrl or right mouse button | LT |
-| Roll up, stand up, talk | E | B |
+| Roll up, stand up, talk, and whatever the game offers to do on the spot | E | B |
 | Dive (once learned) | E in the air | B in the air |
 | Plant a cone, throw snow (once learned) | Q | X |
 | Unfold the note with the plan, and again to follow another quest | Tab | D-pad up |
@@ -46,7 +46,8 @@ The simulation runs in Unity Entities and Unity Physics:
 - `Assets/Story` holds the story. Each file in `Chapters` is one quest line, written from top to bottom as a list of steps with their dialogue. `Scripts/Step.cs` has the kinds of steps. Steps are saved by number, so when you add or remove one in the middle of a chapter, raise the version in `SaveGame.cs` and say there how to move old saved games.
 - `Story.cs` and its parts run it all: `StoryCamera.cs` has the title screen, the cutscenes and the camera of conversations. The text, the notes and the book are drawn on paper made by `Paper.cs`, on a canvas of 640x360.
 - `Art/pixel_font.py` makes the handmade pixel font, `Assets/Story/Font/Kotte.ttf`. Run it with Python 3 and fontTools.
-- `Art/story_props.py` makes the story's models in Blender. Run it with `Blender -b --factory-startup -P Art/story_props.py`, and then choose After the Fire > Rebuild story assets in Unity.
+- `Art/story_props.py` makes the story's models in Blender. Run it with `Blender -b --factory-startup -P Art/story_props.py`, and then choose After the Fire > Rebuild story assets in Unity. `Art/story_sounds.py` makes the small sounds, with Python 3 and numpy.
+- `StoryBuilding.cs` has what the player gets to watch: handing things over, buildings that go up, and islands that turn green. `Growth.cs` paints ash and grass on a map of the world, and `Shaders/Growth.hlsl` draws that on the islands. `FarSnow.cs` lays coarse snow around the tiles that are loaded, so that the world doesn't end when the air is clear.
 
 The snow is one grid of heights (`SnowField`) that slides along with the player. The ball rolls on the same heights that it changes and that are drawn, so what you see is what you roll on.
 

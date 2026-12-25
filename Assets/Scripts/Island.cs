@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Unity.Entities;
 using UnityEngine;
 
@@ -15,22 +16,36 @@ public class Island : MonoBehaviour
 
     public Entity Entity { get; set; }
 
+    /// Ash or grass is on its way over the whole island, or already there.
+    public bool IsFertile { get; private set; }
+    public bool IsGreen { get; private set; }
+
     private void OnEnable()
     {
         islandMesh.material = fireMaterial;
         successObjects.SetActive(false);
     }
 
+    /// The ground keeps its material. Growth paints ash and grass over it.
     public void ShowFertile()
     {
-        islandMesh.material = ashMaterial;
         npc.ComeOut();
+        if (IsFertile) return;
+        IsFertile = true;
+        Growth.Cover(Growth.Kind.Ash, islandMesh.bounds, trees.Where(tree => tree).Select(tree => tree.transform.position), 4f);
     }
 
-    public void ShowGreen()
+    public void ShowGreen(IEnumerable<Vector3> planted)
     {
+        if (IsGreen) return;
+        IsGreen = true;
         successObjects.SetActive(true);
-        islandMesh.material = grassMaterial;
+        foreach (Transform sapling in successObjects.transform) Growth.Sprout(sapling);
+        var bounds = islandMesh.bounds;
+        var near = bounds;
+        near.Expand(4f);
+        Growth.Cover(Growth.Kind.Grass, bounds, planted.Where(near.Contains), 6.5f);
+        Sounds.Play("spread", .7f);
     }
 
     public AfterTheFire.Island State => GameWorld.Entities.GetComponentData<AfterTheFire.Island>(Entity);

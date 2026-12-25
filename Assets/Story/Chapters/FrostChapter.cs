@@ -95,9 +95,12 @@ public partial class Story
                 from, hearth).For(CarryItHome);
             AddFlame(hearth + Vector3.up * 1.6f, 1.2f);
             Ember.Appear(hearth + Vector3.up * 3f);
-            Place(friends[i], hearth + new Vector3(2.6f, 0f, .5f), hearth);
-            if (!Restoring) SfxManager.Instance.PlaySfx("success", .35f);
-            yield return new Scene(greetings[i]).For(CarryItHome);
+            var seat = hearth + new Vector3(2.6f, 0f, .5f);
+            if (Restoring) Place(friends[i], seat, hearth);
+            Sounds.Play("ignite", .8f);
+            Firework.Sparkle(hearth + Vector3.up * 2f, 0, 26, 1.6f);
+            var (friend, greeting) = (friends[i], greetings[i]);
+            yield return new Scene(() => MeetAtTheHearth(friend, hearth, seat, greeting)).For(CarryItHome);
             from = hearth;
         }
 
@@ -107,10 +110,11 @@ public partial class Story
         Ember.Appear(home + Vector3.up * 3f);
         AddFlame(home + Vector3.up * 2f, 1.7f);
         Pot.Instance.SetFire(true);
+        Sounds.Play("ignite", .8f);
         yield return new Scene(SpringComes);
-        GatherAtHome();
+        if (Restoring) GatherAtHome();
         Mood.Set(Mood.Kind.Spring, 8f);
-        Bloom(4f, -15f, 32f, 31f, 80, 15);
+        Bloom(4f, -15f, 32f, 31f, 80, 15, false);
         DecorateHome();
         Learned("spring");
 
@@ -141,13 +145,37 @@ public partial class Story
         yield return Pause(3f);
     }
 
-    private void GatherAtHome()
+    /// The flame catches, and somebody who has seen it comes rolling out of the dark.
+    private IEnumerator MeetAtTheHearth(Person friend, Vector3 hearth, Vector3 seat, string[] lines)
+    {
+        LookFromTheSide(PlayerPosition, seat, 1.5f);
+        yield return Pause(.9f);
+
+        // Not through the fire, and not through Kotte.
+        var (toHearth, toPlayer) = (Flat(hearth - seat), Flat(PlayerPosition - seat));
+        var way = Enumerable.Range(0, 12).Select(i => Quaternion.Euler(0f, i * 30f, 0f) * Vector3.forward)
+            .OrderBy(side => Mathf.Max(Vector3.Dot(side, toHearth), Vector3.Dot(side, toPlayer))).First();
+        Arrive(friend, seat, hearth, Props.Ground(seat.x + way.x * 11f, seat.z + way.z * 11f));
+        yield return Pause(2.3f);
+        SfxManager.Instance.PlaySfx("success", .35f);
+        yield return Say(lines);
+        EndLook();
+    }
+
+    private static Vector3 Flat(Vector3 way) => Vector3.ProjectOnPlane(way, Vector3.up).normalized;
+
+    private void GatherAtHome(bool rolling = false)
     {
         var pot = Pot.Instance.transform.position;
         var spots = new[] {new Vector3(-4f, 0f, 1.8f), new Vector3(-4.7f, 0f, .5f), new Vector3(-2.8f, 0f, -2.6f), new Vector3(-.6f, 0f, -2.4f)};
         var friends = new[] {Cast.Bo, Cast.Saga, Cast.Tuva, Cast.Ture};
         for (var i = 0; i < friends.Length; i++)
-            Place(friends[i], Props.Ground(pot.x + spots[i].x, pot.z + spots[i].z), pot);
+        {
+            var seat = Props.Ground(pot.x + spots[i].x, pot.z + spots[i].z);
+            var from = pot + spots[i].normalized * 11f;
+            if (rolling) Arrive(friends[i], seat, pot, Props.Ground(from.x, from.z), 2.4f + i * .45f);
+            else Place(friends[i], seat, pot);
+        }
     }
 
     private static void DecorateHome()
@@ -159,13 +187,17 @@ public partial class Story
     private IEnumerator SpringComes()
     {
         yield return Say("Ember: Is this it? Is this home?", "Kotte: This is it.", "Ember: It smells of beetles. I love it.");
-        GatherAtHome();
+        yield return Fade(1f, .5f);
         var home = new Vector3(4f, 3f, -18f);
-        Look(home + new Vector3(-22f, 13f, -30f), home, .3f);
+        Look(home + new Vector3(-17f, 10f, -23f), home, .3f);
+        Mood.Haze = .4f;
+        GatherAtHome(true);
+        yield return Fade(0f, .6f);
         Mood.Set(Mood.Kind.Spring, 7f);
         Cheer(.5f);
         yield return Pause(5f);
         yield return Say("Five hearths, all burning. And then, far away, something started to drip.", "Spring had been waiting for us to come home.");
+        Mood.Haze = 1f;
         yield return CutBack();
     }
 
@@ -173,10 +205,12 @@ public partial class Story
     {
         // From the top of whatever the player has built.
         var pad = BuildHill.Top(NaturalGround(LaunchSpot.x, LaunchSpot.y));
+        yield return Fade(1f, .5f);
         StepAside(pad.x + 5f, pad.z - 1f);
         var rocket = Props.Add("Rocket", pad + Vector3.up * .5f, 0f, 1.5f);
         Ember.Appear(pad + Vector3.up * 4f);
         Look(pad + new Vector3(-9f, 2.5f, -11f), pad + Vector3.up * 3f, .05f);
+        yield return Fade(0f, .7f);
         Mood.Set(Mood.Kind.Night, 4f);
         yield return Say(
             "Ember: Will it hurt?",

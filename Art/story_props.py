@@ -430,6 +430,21 @@ def pot_lid():
     return m
 
 
+def beetle():
+    """Fat and shiny. Looks along -y."""
+    m = Model('Beetle')
+    m.ball('Green', .3, (0, .06, .2), 2, .72)
+    m.box('Dark', (.03, .56, .03), (0, .1, .41))
+    m.ball('Dark', .19, (0, -.24, .17), 1, .8)
+    for x in (-.09, .09):
+        m.ball('Cream', .045, (x, -.38, .22))
+        m.rod('Dark', (x, -.36, .28), (x * 2.4, -.52, .42), .018, 4)
+    for x in (-1, 1):
+        for y in (-.12, .08, .28):
+            m.rod('Dark', (x * .2, y, .16), (x * .42, y * 1.3, .01), .028, 4)
+    return m
+
+
 def lid_tree():
     """A dead pine with one long branch along -y."""
     m = Model('LidTree')
@@ -448,7 +463,7 @@ os.makedirs(OUT, exist_ok=True)
 models = [m if isinstance(m, bpy.types.Object) else m.save() for m in (
     f() for f in (hearth, flame, ember, toolbox, ladle, lambda: rocket('Rocket', False),
                   lambda: rocket('BurntRocket', True), lens, gate, windmill, snowman, easel, sculpture, workbench, woodpile,
-                  house, observatory, garland, target, ring, dot, letter, flower, sign, sled, pot_lid, lid_tree,
+                  house, observatory, garland, target, ring, dot, letter, flower, sign, sled, pot_lid, lid_tree, beetle,
                   lambda: blossom('BlossomRed', 'Red', 'Gold', 5, 1), lambda: blossom('BlossomGold', 'Gold', 'Orange', 6, 2),
                   lambda: blossom('BlossomCream', 'Cream', 'Gold', 6, 3)))]
 

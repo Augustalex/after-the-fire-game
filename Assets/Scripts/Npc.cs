@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using AfterTheFire;
 using UnityEngine;
 
@@ -40,6 +42,36 @@ public class Npc : MonoBehaviour, IPlayerZone
         transform.position = position;
         gameObject.SetActive(true);
         if (islandNpc) _animator.SetBool(IsBall, false);
+    }
+
+    /// Comes rolling along the ground, and stands up when they get there.
+    public IEnumerator RollTo(Vector3 from, Vector3 to, Vector3 facing, float seconds, Func<Vector3, float> ground = null)
+    {
+        const float radius = .55f;
+        MoveTo(to);
+        _animator.SetBool(IsBall, true);
+        _animator.Update(2f);
+        var way = Vector3.ProjectOnPlane(to - from, Vector3.up);
+        var forward = Quaternion.LookRotation(way);
+        var rolled = 0f;
+        var last = from;
+        for (var t = 0f; t < 1f && !Dialogue.AutoAdvance; t += Time.deltaTime / seconds)
+        {
+            // Brakes before they stand up.
+            var spot = Vector3.Lerp(from, to, 1f - (1f - t) * (1f - t) * (1f + .6f * t));
+            spot.y = Mathf.Lerp(ground?.Invoke(spot) ?? Props.Ground(spot.x, spot.z).y, to.y, Mathf.InverseLerp(.85f, 1f, t));
+            rolled += Vector3.ProjectOnPlane(spot - last, Vector3.up).magnitude / radius * Mathf.Rad2Deg;
+            last = spot;
+            var turn = forward * Quaternion.Euler(rolled, 0f, 0f);
+            transform.SetPositionAndRotation(spot + Vector3.up * radius - turn * Vector3.up * radius, turn);
+            yield return null;
+        }
+
+        transform.position = to;
+        Face(facing);
+        _animator.SetBool(IsBall, false);
+        Smoke.Dust(to, .4f, 8);
+        Sounds.Vary("pop", .5f, 1.1f, to);
     }
 
     public void OnPlayerEnter(PlayerMode mode)

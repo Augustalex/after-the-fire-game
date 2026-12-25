@@ -164,6 +164,15 @@ public class SaveGame
         Pot.Instance.Restore(beetlesInPot);
         var planter = UnityEngine.Object.FindFirstObjectByType<TreePlanter>();
         foreach (var tree in plantedTrees) planter.ShowPlanted(tree);
+
+        // Everything has already grown.
+        foreach (var view in views)
+        {
+            var island = view.State;
+            if (island.TreesExtinguished < island.TreesTotal) continue;
+            view.ShowFertile();
+            if (island.TreesPlanted >= island.TreesNeeded) view.ShowGreen(plantedTrees);
+        }
     }
 
     // ---- Writing --------------------------------------------------------------------------------
@@ -177,11 +186,14 @@ public class SaveGame
         // Things that still lie around would be gone, so they go in the bag.
         using var lying = entities.CreateEntityQuery(typeof(Item), typeof(LocalTransform))
             .ToComponentDataArray<Item>(Unity.Collections.Allocator.Temp);
+        using var falling = entities.CreateEntityQuery(typeof(AfterTheFire.DeadTree))
+            .ToComponentDataArray<AfterTheFire.DeadTree>(Unity.Collections.Allocator.Temp);
         var save = new SaveGame
         {
             seed = Seed, position = GameWorld.GetPlayer<LocalTransform>().Position,
             pineCones = inventory.PineCones + lying.Count(item => item.Kind == ItemKind.PineCone && !item.Collected),
-            logs = inventory.Logs + lying.Count(item => item.Kind == ItemKind.Log && !item.Collected),
+            logs = inventory.Logs + lying.Count(item => item.Kind == ItemKind.Log && !item.Collected) +
+                   falling.Count(tree => tree.IsFalling) * SwaySystem.LogsPerTree,
             beetles = inventory.Beetles, beetlesInPot = Pot.Instance.Beetles, shownQuest = story.Shown?.Id,
             quests = story.Quests.Select(q => new QuestState {id = q.Id, finished = q.Finished}).ToArray(),
             islands = views.Select(Record).ToArray(),

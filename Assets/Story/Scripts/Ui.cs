@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text.RegularExpressions;
 using TMPro;
 using UnityEngine;
@@ -97,6 +98,30 @@ public static class Ui
 
             _curtain.color = new Color(.05f, .03f, .07f, value);
             _curtain.enabled = value > 0f;
+        }
+    }
+
+    private static RectTransform[] _bars;
+    private static float _barsOut;
+
+    /// Dark strips above and below the picture, for as long as the story holds the camera. From 0 to 1.
+    public static float Bars
+    {
+        get => _barsOut;
+        set
+        {
+            const float height = 17f;
+            if (_bars == null || !_bars[0])
+                _bars = new[] {0f, 1f}.Select(side =>
+                {
+                    var bar = Box("Bar", Canvas, new Vector2(0f, side), new Vector2(1f, side), Vector2.zero, new Vector2(20f, height),
+                        new Color(.05f, .03f, .07f));
+                    bar.SetAsFirstSibling();
+                    return bar;
+                }).ToArray();
+            _barsOut = value;
+            var hidden = Mathf.Round((1f - Mathf.SmoothStep(0f, 1f, value)) * (height + 1f));
+            for (var i = 0; i < 2; i++) _bars[i].anchoredPosition = new Vector2(0f, i == 0 ? -hidden : hidden);
         }
     }
 

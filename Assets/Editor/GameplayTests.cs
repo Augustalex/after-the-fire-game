@@ -83,6 +83,34 @@ public class GameplayTests
         Assert.AreEqual(0, Count<Item>());
     }
 
+    /// The logs used to fly far away, and the tree was gone in an instant.
+    [UnityTest]
+    public IEnumerator FelledTreeFallsOverAndItsLogsStayThere()
+    {
+        yield return BecomeBall();
+
+        // Island 4 is the mountain, where logs would roll down the furthest.
+        var trees = UnityEngine.Object.FindObjectsByType<global::Island>().Where(i => i.name is "Island_1" or "Island_4")
+            .SelectMany(i => i.trees.Take(3)).Select(t => t.Entity).ToArray();
+        foreach (var tree in trees)
+        {
+            Entities.SetComponentData(tree, With(Entities.GetComponentData<AfterTheFire.DeadTree>(tree),
+                (ref AfterTheFire.DeadTree t) => t.State = DeadTreeState.Dead));
+            Vector3 foot = Entities.GetComponentData<LocalTransform>(tree).Position;
+            yield return HitWith(tree, 2f);
+            Assert.IsTrue(Entities.Exists(tree), "The tree should take its time to fall");
+            MoveBall(new float3(0f, 60f, 0f), default, 1f);
+            yield return WaitFor(() => Count<Item>() > 0, 5f, "the tree to break into logs");
+            yield return Seconds(3f);
+            var logs = Entities.CreateEntityQuery(typeof(Item), typeof(LocalTransform))
+                .ToComponentDataArray<LocalTransform>(Allocator.Temp).ToArray();
+            Assert.AreEqual(3, logs.Length);
+            foreach (var log in logs)
+                Assert.Less(Vector3.Distance(foot, log.Position), 8f, "The logs should lie where the tree fell");
+            yield return CollectAll();
+        }
+    }
+
     [UnityTest]
     public IEnumerator SnowKeepsTheTrailOfTheBall()
     {

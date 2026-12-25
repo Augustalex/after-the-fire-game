@@ -1,11 +1,13 @@
 using System.Collections;
 using AfterTheFire;
+using Unity.Transforms;
 using UnityEngine;
 
 /// The cauldron at home. Takes the beetles the player brings.
-public class Pot : MonoBehaviour, IPlayerZone
+public class Pot : MonoBehaviour
 {
     private const int MaxSize = 4;
+    private const float Reach = 4f;
     private static readonly int Size = Animator.StringToHash("Size");
 
     [SerializeField] private ParticleSystem stewParticles;
@@ -35,9 +37,12 @@ public class Pot : MonoBehaviour, IPlayerZone
         ShowStew();
     }
 
-    public void OnPlayerStay(PlayerMode mode)
+    /// The player is close enough to throw something in.
+    public bool IsNear => ((Vector3) GameWorld.GetPlayer<LocalToWorld>().Position - transform.position).magnitude < Reach;
+
+    public void TakeBeetles()
     {
-        if (!IsBusy && GameManager.Instance.playerInventory.GetWorms() > 0) StartCoroutine(AddBeetles());
+        if (!IsBusy) StartCoroutine(AddBeetles());
     }
 
     /// The flames under the pot.
@@ -57,18 +62,23 @@ public class Pot : MonoBehaviour, IPlayerZone
     {
         IsBusy = true;
         var inventory = GameManager.Instance.playerInventory;
-        while (inventory.GetWorms() > 0)
+        var inside = transform.position + Vector3.up * .9f;
+        yield return Story.Instance.HandOver(inventory.GetWorms(), () =>
         {
             inventory.ConsumeWorm();
-            Beetles++;
-            ShowStew();
-            stewSplashParticles.Play();
-            SfxManager.Instance.PlaySfx("splash", 1f, true);
-            SfxManager.Instance.PlaySfxWithPitch("seedPickup", 1f, .92f + Beetles * .08f);
-            yield return new WaitForSeconds(1f);
-        }
-
+            return Props.Add("Beetle", inside, 0f, 1f, false);
+        }, _ => (inside, Quaternion.identity), inside, (_, beetle) => Splash(beetle));
         IsBusy = false;
+    }
+
+    private void Splash(GameObject beetle)
+    {
+        Destroy(beetle);
+        Beetles++;
+        ShowStew();
+        stewSplashParticles.Play();
+        SfxManager.Instance.PlaySfx("splash", 1f, true);
+        Sounds.Play("grow", .5f, .8f + Beetles * .15f);
     }
 
     private void ShowStew()

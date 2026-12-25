@@ -12,11 +12,15 @@ public class GreenTrees : MonoBehaviour
     private const int Cones = 4;
     private const float Size = .75f;
 
+    /// What a cone looks like.
+    public static GameObject Cone { get; private set; }
+
     private Transform[] _cones;
     private float _next;
 
     public static void Create(GameObject cone)
     {
+        Cone = cone;
         var trees = new GameObject("Pine cones in the trees").AddComponent<GreenTrees>();
         trees._cones = Enumerable.Range(0, 48).Select(_ => trees.Hang(cone)).ToArray();
     }

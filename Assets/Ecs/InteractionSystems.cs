@@ -105,6 +105,8 @@ namespace AfterTheFire
                         {
                             tree.ValueRW.HarvestedAt = now;
                             tree.ValueRW.ConePending = true;
+                            tree.ValueRW.DropWay = math.normalizesafe((transform.ValueRO.Position -
+                                SystemAPI.GetComponent<LocalTransform>(other).Position) * new float3(1f, 0f, 1f));
                         }
 
                         type = ready ? GameEventType.TreeConeReleased : GameEventType.TreeAlreadyHarvested;
@@ -144,7 +146,11 @@ namespace AfterTheFire
             if (item.ValueRO.Kind == ItemKind.Log) inventory.Logs++;
             else inventory.PineCones++;
 
-            events.Add(new GameEvent {Type = GameEventType.ItemCollected, Strength = (float) item.ValueRO.Kind});
+            events.Add(new GameEvent
+            {
+                Type = GameEventType.ItemCollected, Strength = (float) item.ValueRO.Kind,
+                Position = SystemAPI.GetComponent<LocalTransform>(entity).Position
+            });
             ecb.DestroyEntity(entity);
         }
     }
@@ -238,6 +244,7 @@ namespace AfterTheFire
         {
             state.RequireForUpdate<BallSettings>();
             state.RequireForUpdate<Player>();
+            state.RequireForUpdate<PhysicsWorldSingleton>();
         }
 
         [BurstCompile]
@@ -274,6 +281,8 @@ namespace AfterTheFire
                     if (hit.Strength < SpeedToFell) continue;
                     tree.State = DeadTreeState.Felled;
                     hit.Type = GameEventType.DeadTreeFelled;
+                    Fell(ref tree, SystemAPI.GetSingleton<PhysicsWorldSingleton>(),
+                        SystemAPI.GetComponent<LocalTransform>(change.Zone).Position, position, hit.Strength);
                 }
                 else if (ball.ValueRO.Growth > GrowthNeeded || cheating)
                 {
@@ -288,10 +297,46 @@ namespace AfterTheFire
 
                 events.Add(hit);
                 var treeTransform = SystemAPI.GetComponent<LocalTransform>(change.Zone);
-                SwaySystem.Shake(ref SystemAPI.GetComponentRW<Sway>(change.Zone).ValueRW, treeTransform.Rotation,
-                    ref tree.Random);
+                if (tree.State != DeadTreeState.Felled)
+                    SwaySystem.Shake(ref SystemAPI.GetComponentRW<Sway>(change.Zone).ValueRW, treeTransform.Rotation,
+                        ref tree.Random);
                 BallActions.Bounce(ref ball.ValueRW, ref velocity.ValueRW, treeTransform.Position, position, settings);
             }
+        }
+
+        /// Pushed by the ball, but it rather comes down where there is level ground than over the edge of the island.
+        private static void Fell(ref DeadTree tree, in PhysicsWorldSingleton physics, float3 foot, float3 from, float strength)
+        {
+            const float upright = math.PI * .5f;
+            var push = math.normalizesafe((foot - from) * new float3(1f, 0f, 1f), math.forward());
+            var best = float.MaxValue;
+            for (var i = 0; i < 9; i++)
+            {
+                var turn = (i + 1) / 2 * (i % 2 == 0 ? 1f : -1f) * math.radians(20f);
+                var way = math.rotate(quaternion.RotateY(turn), push);
+                var bend = math.abs(turn) * .8f;
+                var end = upright;
+                for (var distance = 1.5f; distance <= SwaySystem.TrunkLength; distance += 1.5f)
+                {
+                    var spot = foot + way * distance;
+                    var hasGround = physics.CastRay(new RaycastInput
+                    {
+                        Start = spot + math.up() * 5f, End = spot - math.up() * 5f,
+                        Filter = Layers.Query(Layers.Ground)
+                    }, out var ground);
+                    var rise = hasGround ? ground.Position.y - foot.y : -5f;
+                    end = math.min(end, upright - math.atan2(rise + .15f, distance));
+                    bend += math.abs(rise) * .35f;
+                }
+
+                if (bend >= best) continue;
+                best = bend;
+                tree.FallWay = way;
+                tree.FallTo = math.clamp(end, math.radians(35f), math.radians(110f));
+            }
+
+            tree.FallAngle = .02f;
+            tree.FallSpeed = .45f + math.min(strength, 20f) * .02f;
         }
 
         private void PutOut(ref SystemState state, ref DeadTree tree)
@@ -326,6 +371,54 @@ namespace AfterTheFire
         }
     }
 
+    /// Logs and cones sink in a little where they land and stay there, also on a hillside. They fall again when somebody
+    /// digs the snow away under them.
+    [UpdateInGroup(typeof(FixedStepSimulationSystemGroup))]
+    [UpdateAfter(typeof(PhysicsSystemGroup))]
+    [UpdateBefore(typeof(BallCollisionSystem))]
+    public partial struct ItemRestSystem : ISystem
+    {
+        private const float Reach = .5f;
+        private const float SettleTime = .7f;
+
+        [BurstCompile]
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<PhysicsWorldSingleton>();
+            state.RequireForUpdate<Item>();
+        }
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
+            var delta = SystemAPI.Time.DeltaTime;
+            foreach (var (item, velocity, gravity, transform) in SystemAPI
+                         .Query<RefRW<Item>, RefRW<PhysicsVelocity>, RefRW<PhysicsGravityFactor>, RefRO<LocalTransform>>())
+            {
+                var position = transform.ValueRO.Position;
+                var hasGround = physics.CastRay(new RaycastInput
+                {
+                    Start = position + math.up() * .3f, End = position - math.up() * 200f,
+                    Filter = Layers.Query(Layers.Ground)
+                }, out var ground);
+                var isLying = hasGround && position.y - ground.Position.y < Reach;
+                item.ValueRW.LyingFor = isLying ? item.ValueRO.LyingFor + delta : 0f;
+
+                // The snow far away from the player isn't loaded. Things wait there instead of falling out of the world.
+                var stays = !hasGround || item.ValueRO.LyingFor > SettleTime;
+                gravity.ValueRW.Value = stays ? 0f : 1f;
+                if (stays) velocity.ValueRW = default;
+                else if (isLying)
+                {
+                    var drag = math.exp(-(4f + 25f * item.ValueRO.LyingFor) * delta);
+                    velocity.ValueRW.Linear *= drag;
+                    velocity.ValueRW.Angular *= drag;
+                }
+            }
+        }
+    }
+
     /// Present on the player while cheat mode is on.
     public struct Cheating : IComponentData
     {
@@ -339,6 +432,12 @@ namespace AfterTheFire
     {
         private const float SwingTime = .15f;
         private const float MaxAngle = 4f;
+
+        /// The part of a dead tree that is good for logs.
+        public const float TrunkLength = 5f;
+        public const int LogsPerTree = 3;
+        private const float LogSpacing = 1.55f;
+        private const float LiesFor = .5f;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<ItemPrefabs>();
@@ -357,35 +456,117 @@ namespace AfterTheFire
             {
                 if (!tree.ValueRO.ConePending || sway.ValueRO.Remaining > 1) continue;
                 tree.ValueRW.ConePending = false;
-                Drop(ref ecb, prefabs.PineCone, transform.ValueRO.Position + math.up() * 3f, ref tree.ValueRW.Random);
+                var way = tree.ValueRO.DropWay;
+                Drop(ref ecb, prefabs.PineCone, transform.ValueRO.Position + way * 1.7f + math.up() * 3.4f,
+                    tree.ValueRW.Random.NextQuaternionRotation(), way * 1.6f + math.up(), ref tree.ValueRW.Random);
             }
 
-            foreach (var (tree, sway, transform, entity) in SystemAPI
-                         .Query<RefRW<DeadTree>, RefRO<Sway>, RefRO<LocalTransform>>().WithEntityAccess())
+            var events = SystemAPI.GetSingletonBuffer<GameEvent>();
+            foreach (var (treeRef, sway, transform, entity) in SystemAPI
+                         .Query<RefRW<DeadTree>, RefRW<Sway>, RefRW<LocalTransform>>().WithEntityAccess())
             {
-                if (tree.ValueRO.State != DeadTreeState.Felled || sway.ValueRO.Remaining > 1) continue;
+                ref var tree = ref treeRef.ValueRW;
+                if (!tree.IsFalling) continue;
 
-                if (!tree.ValueRO.LogsDropped)
+                sway.ValueRW.Next = sway.ValueRO.Count;
+                if (Topple(ref tree, SystemAPI.Time.DeltaTime, out var impact))
+                    events.Add(new GameEvent
+                    {
+                        Type = GameEventType.DeadTreeLanded, Source = entity, Strength = impact,
+                        Position = transform.ValueRO.Position + Along(tree) * TrunkLength * .5f
+                    });
+                var turn = quaternion.AxisAngle(math.cross(math.up(), tree.FallWay), tree.FallAngle);
+                transform.ValueRW.Rotation = math.mul(turn, sway.ValueRO.Rest);
+                if (tree.LyingFor < LiesFor) continue;
+
+                // The trunk breaks into logs where it lies.
+                tree.LogsDropped = true;
+                var trunk = Along(tree);
+                var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
+                for (var i = 0; i < LogsPerTree; i++)
                 {
-                    tree.ValueRW.LogsDropped = true;
-                    for (var i = 0; i < 3; i++)
-                        Drop(ref ecb, prefabs.Log, transform.ValueRO.Position + math.up() * 2f,
-                            ref tree.ValueRW.Random);
+                    var lean = quaternion.AxisAngle(math.up(), tree.Random.NextFloat(-.12f, .12f));
+                    var middle = transform.ValueRO.Position + trunk * (1f + i * LogSpacing) + math.up() * .32f;
+
+                    // What sticks out over an edge ends up on top of the others.
+                    for (var pull = 1; pull <= 2 * i && !(HasGround(physics, middle) && HasGround(physics, middle + trunk)); pull++)
+                        middle += math.up() * .22f - trunk * (LogSpacing * .5f);
+                    Drop(ref ecb, prefabs.Log, middle + math.up() * Buried(physics, middle, trunk),
+                        math.mul(lean, FromTo(prefabs.LogAxis, trunk)), math.up() * 1.7f, ref tree.Random);
                 }
 
-                if (!sway.ValueRO.Active) ecb.DestroyEntity(entity);
+                ecb.DestroyEntity(entity);
             }
 
             ecb.Playback(state.EntityManager);
         }
 
-        private static void Drop(ref EntityCommandBuffer ecb, Entity prefab, float3 position, ref Random random)
+        private static bool HasGround(in PhysicsWorldSingleton physics, float3 spot) => physics.CastRay(new RaycastInput
+        {
+            Start = spot + math.up() * 3f, End = spot - math.up() * 2.5f, Filter = Layers.Query(Layers.Ground)
+        });
+
+        /// How far a log has to be lifted to be clear of the ground. One that starts inside it would be shot out.
+        private static float Buried(in PhysicsWorldSingleton physics, float3 middle, float3 trunk)
+        {
+            const float halfLength = .67f;
+            const float clear = .28f;
+            var lift = 0f;
+            for (var end = -1; end <= 1; end++)
+            {
+                var spot = middle + trunk * (end * halfLength);
+                if (physics.CastRay(new RaycastInput
+                    {
+                        Start = spot + math.up() * 3f, End = spot - math.up(), Filter = Layers.Query(Layers.Ground)
+                    }, out var ground)) lift = math.max(lift, ground.Position.y + clear - spot.y);
+            }
+
+            return lift;
+        }
+
+        public static float3 Along(in DeadTree tree) =>
+            tree.FallWay * math.sin(tree.FallAngle) + math.up() * math.cos(tree.FallAngle);
+
+        private static quaternion FromTo(float3 from, float3 to)
+        {
+            var axis = math.cross(from, to);
+            var length = math.length(axis);
+            return length < .001f
+                ? quaternion.identity
+                : quaternion.AxisAngle(axis / length, math.atan2(length, math.dot(from, to)));
+        }
+
+        /// Slow at first and then faster and faster, like anything tall that tips over. True when it hits the ground hard.
+        private static bool Topple(ref DeadTree tree, float delta, out float impact)
+        {
+            const float pull = 4.4f;
+            const float bounce = .2f;
+            impact = 0f;
+            if (tree.LyingFor > 0f)
+            {
+                tree.LyingFor += delta;
+                return false;
+            }
+
+            tree.FallSpeed += pull * math.sin(tree.FallAngle + .04f) * delta;
+            tree.FallAngle += tree.FallSpeed * delta;
+            if (tree.FallAngle < tree.FallTo) return false;
+
+            tree.FallAngle = tree.FallTo;
+            impact = tree.FallSpeed;
+            tree.FallSpeed *= -bounce;
+            if (impact < .6f) tree.LyingFor = .001f;
+            return impact > 1f;
+        }
+
+        private static void Drop(ref EntityCommandBuffer ecb, Entity prefab, float3 position, quaternion rotation, float3 velocity,
+            ref Random random)
         {
             if (prefab == Entity.Null) return;
 
-            var offset = random.NextFloat3Direction() * math.pow(random.NextFloat(), 1f / 3f);
-            ecb.SetComponent(ecb.Instantiate(prefab),
-                LocalTransform.FromPositionRotation(position + offset, random.NextQuaternionRotation()));
+            var item = ecb.Instantiate(prefab);
+            ecb.SetComponent(item, LocalTransform.FromPositionRotation(position, rotation));
+            ecb.SetComponent(item, new PhysicsVelocity {Linear = velocity, Angular = random.NextFloat3Direction() * .8f});
         }
 
         public static void Shake(ref Sway sway, quaternion current, ref Random random)
@@ -457,7 +638,7 @@ namespace AfterTheFire
                 if (island.State == IslandState.FertileSoil && island.TreesPlanted >= island.TreesNeeded)
                 {
                     island.State = IslandState.LushGreens;
-                    island.GreensDelay = 1f;
+                    island.GreensDelay = 1.7f;
                 }
 
                 if (island.GreensDelay <= 0f) continue;

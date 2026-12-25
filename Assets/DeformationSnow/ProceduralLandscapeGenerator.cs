@@ -164,7 +164,7 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
         _entities.AddComponentData(player, new PhysicsCollider {Value = collider});
         _entities.AddComponentData(player, new BallCollider {Value = collider});
         _entities.AddComponentData(player, new Surface {Kind = SurfaceKind.Player});
-        _converter.MakeDynamic(player, 1f, 0f);
+        _converter.MakeDynamic(player, 1f, 0f, 0f);
         _entities.AddComponentData(player, new PhysicsGravityFactor {Value = 0f});
         _entities.SetComponentData(player, new PhysicsDamping());
 
@@ -225,7 +225,7 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
         AddSingleton(new ItemPrefabs
         {
             PineCone = ConvertItem(forest.treeTemplates[0].GetComponent<WildTree>().itemTemplate, ItemKind.PineCone),
-            Log = ConvertItem(templates ? templates.logTemplate : null, ItemKind.Log)
+            Log = ConvertItem(templates ? templates.logTemplate : null, ItemKind.Log), LogAxis = math.forward()
         });
     }
 
@@ -329,7 +329,9 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
         }
 
         var item = _converter.Convert(source, SurfaceKind.Other, true);
-        _converter.MakeDynamic(item, 1f, .05f);
+
+        // Comes to rest soon, so that nothing rolls away over the edge of an island.
+        _converter.MakeDynamic(item, 1f, .35f, kind == ItemKind.Log ? 2.2f : 1.2f);
         _entities.AddComponentData(item, new Item {Kind = kind});
         return item;
     }

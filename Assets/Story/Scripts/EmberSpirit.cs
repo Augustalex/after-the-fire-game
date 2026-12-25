@@ -31,7 +31,10 @@ public class EmberSpirit : MonoBehaviour
         gameObject.SetActive(true);
         _riding = false;
         _place = place;
-        if (wasGone || Story.Instance.Restoring) transform.position = place;
+        if (!wasGone && !Story.Instance.Restoring) return;
+        transform.position = place;
+        transform.localScale = Vector3.one;
+        Props.Pop(gameObject);
     }
 
     public void RunTo(Vector3 place)
@@ -41,7 +44,13 @@ public class EmberSpirit : MonoBehaviour
     }
 
     public void Ride() => _riding = true;
-    public void Leave() => gameObject.SetActive(false);
+
+    /// Fades away like a spark.
+    public void Leave()
+    {
+        if (gameObject.activeSelf && !Story.Instance.Restoring) Firework.Sparkle(transform.position, 0, 12);
+        gameObject.SetActive(false);
+    }
 
     private void LateUpdate()
     {

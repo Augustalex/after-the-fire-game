@@ -217,6 +217,9 @@ namespace AfterTheFire
     {
         private const float Reach = 2f;
 
+        /// Far enough that the tree doesn't grow up around whoever plants it.
+        private const float ArmsLength = 1.9f;
+
         [BurstCompile]
         public void OnCreate(ref SystemState state) => state.RequireForUpdate<PhysicsWorldSingleton>();
 
@@ -250,8 +253,24 @@ namespace AfterTheFire
                 input.ValueRW.UsePressed = false;
                 inventory.ValueRW.PineCones--;
                 island.ValueRW.TreesPlanted++;
-                events.Add(new GameEvent {Type = GameEventType.TreePlanted, Source = islandEntity, Position = feet});
+                events.Add(new GameEvent
+                {
+                    Type = GameEventType.TreePlanted, Source = islandEntity,
+                    Position = InFront(physics, feet, math.rotate(hog.ValueRO.Rotation, math.forward()))
+                });
             }
+        }
+
+        /// At arm's length, if there is ground of about the same height there. Otherwise right here.
+        private static float3 InFront(in PhysicsWorldSingleton physics, float3 feet, float3 way)
+        {
+            var spot = feet + math.normalizesafe(way * new float3(1f, 0f, 1f), math.forward()) * ArmsLength;
+            return physics.CastRay(new RaycastInput
+            {
+                Start = spot + math.up() * 1.5f, End = spot - math.up() * 1.5f, Filter = Layers.Query(Layers.Island)
+            }, out var ground)
+                ? ground.Position
+                : feet;
         }
 
         private Entity FindIsland(ref SystemState state, in PhysicsWorldSingleton physics, float3 position)

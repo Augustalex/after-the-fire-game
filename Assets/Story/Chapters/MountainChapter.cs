@@ -41,7 +41,8 @@ public partial class Story
             "Ture: Splendid. In with the lens... a drop of oil... ah! Sharp as a spine.",
             "Ture: Now then. Midwinter night. I have it noted here, minute by minute.",
             "Ture: The telescope remembers where it pointed. Come and look for yourself.").For(SeeTheTruth);
-        yield return new GoTo("Look through the telescope", Telescope, 3.5f).For(SeeTheTruth);
+        yield return new GoTo("Look through the telescope", Telescope, 3.5f)
+            {Ask = "Press {use} to look through the telescope"}.For(SeeTheTruth);
         yield return new Scene(TheNightOfTheFire).For(SeeTheTruth);
         Learned("knows the truth");
 
@@ -56,7 +57,8 @@ public partial class Story
             "Ture: Help me with the trees. Then go home and tell them. The truth is lighter when you carry it together.").For(PlantAForest);
         yield return new PlantTrees(island, "Plant pine cones on Mt. Winter").For(PlantAForest);
         Bloom(147f, -129f, 120f, 120f, 110, 14);
-        Props.Solid(Props.Stand("Observatory", ObservatorySpot.x, ObservatorySpot.y, 300f, 1.1f), 2f, 1.5f);
+        WatchTheGreen(island);
+        Construct("Observatory", ObservatorySpot, 300f, 1.1f, 2f, 1.5f);
 
         yield return new Talk(Cast.Ture, "Say goodbye to Ture",
             "Ture: A proper roof over the telescope! Bo sent a drawing. It has five walls. I'm rather fond of it.",
