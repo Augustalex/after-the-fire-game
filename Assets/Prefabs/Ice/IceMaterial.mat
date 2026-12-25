@@ -1,18 +1,5 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!114 &-3907718561238510360
-MonoBehaviour:
-  m_ObjectHideFlags: 11
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  version: 12
 --- !u!21 &2100000
 Material:
   serializedVersion: 8
@@ -21,177 +8,28 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: IceMaterial
-  m_Shader: {fileID: -6465566751694194690, guid: 09809cde4f47d5e43b7bcea0350f5edc, type: 3}
+  m_Shader: {fileID: 4800000, guid: 5b0c9d1e7a4f4c2f9a6e3d8b1c7f2a90, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
-  m_InvalidKeywords:
-  - _NORMALMAP
-  - _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
+  m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 1
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
   stringTagMap: {}
-  disabledShaderPasses:
-  - MOTIONVECTORS
+  disabledShaderPasses: []
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs:
-    - _BaseMap:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _BumpMap:
-        m_Texture: {fileID: 2800000, guid: 8a465515a34ea03449fddb23e213da40, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _DetailAlbedoMap:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _DetailMask:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _DetailNormalMap:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _EmissionMap:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _MainTex:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _MetallicGlossMap:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _OcclusionMap:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _ParallaxMap:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _ParallaxMapping_1b1e1c89a0a0428bb604839ac8e60cdd_Heightmap_1:
-        m_Texture: {fileID: 2800000, guid: 7e7f682ec07689144b141c895447c258, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _ParallaxOcclusionMapping_58701f7cd50b47449755da53538579b8_Heightmap_2:
-        m_Texture: {fileID: 2800000, guid: 7e7f682ec07689144b141c895447c258, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _SampleTexture2D_0adcfed96c1d47238ea0a5a00897ae10_Texture_1:
-        m_Texture: {fileID: 2800000, guid: 8fa296f26fc7b7f43978f2653613054d, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _SampleTexture2D_1b1d83c6e79942329cdae40b5f6ece4e_Texture_1:
-        m_Texture: {fileID: 2800000, guid: 8fa296f26fc7b7f43978f2653613054d, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _SampleTexture2D_2c1cb45916e7472f84dcde6d7bc1dafc_Texture_1:
-        m_Texture: {fileID: 2800000, guid: 8fa296f26fc7b7f43978f2653613054d, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _SampleTexture2D_6427bc0ff9384502889131afea0d8dab_Texture_1:
-        m_Texture: {fileID: 2800000, guid: 8fa296f26fc7b7f43978f2653613054d, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _SampleTexture2D_944f0513a4614ac894a9464f72b2980e_Texture_1:
-        m_Texture: {fileID: 2800000, guid: 8fa296f26fc7b7f43978f2653613054d, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _SampleTexture2D_c61382e05a354d59afe9f9ba46d82038_Texture_1:
-        m_Texture: {fileID: 2800000, guid: 8fa296f26fc7b7f43978f2653613054d, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _SampleTexture2D_db05b8dadb464464a7f3b48d4823fb37_Texture_1:
-        m_Texture: {fileID: 2800000, guid: 8fa296f26fc7b7f43978f2653613054d, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _SampleTexture2D_fd6b861892e64cb6ad355e4f4d8bb87f_Texture_1:
-        m_Texture: {fileID: 2800000, guid: 8fa296f26fc7b7f43978f2653613054d, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _SampleTexture2D_fe0d3a7312e8421ba7c432a86c429e78_Texture_1:
-        m_Texture: {fileID: 2800000, guid: 7e7f682ec07689144b141c895447c258, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _SpecGlossMap:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _Texture2DAsset_0f951b9c41c347c4b7ba01d2bc53bb3b_Out_0:
-        m_Texture: {fileID: 2800000, guid: 05538d63ab7721e4e8bdaf95c6ac4ab6, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _Texture2DAsset_0f951b9c41c347c4b7ba01d2bc53bb3b_Out_0_Texture2D:
-        m_Texture: {fileID: 2800000, guid: 05538d63ab7721e4e8bdaf95c6ac4ab6, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _Texture2DAsset_7a84793be91f4d57a59c54b7d1c17434_Out_0:
-        m_Texture: {fileID: 2800000, guid: 8fa296f26fc7b7f43978f2653613054d, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _Texture2DAsset_7a84793be91f4d57a59c54b7d1c17434_Out_0_Texture2D:
-        m_Texture: {fileID: 2800000, guid: 8fa296f26fc7b7f43978f2653613054d, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - unity_Lightmaps:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - unity_LightmapsInd:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - unity_ShadowMasks:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
+    m_TexEnvs: []
     m_Ints: []
-    m_Floats:
-    - Vector1_58ba31ab1fa944e5a770baa3bfee78ca: 0
-    - _AlphaClip: 0
-    - _Blend: 0
-    - _BumpScale: -0.32
-    - _ClearCoatMask: 0
-    - _ClearCoatSmoothness: 0
-    - _CrackLevel: 0
-    - _Cull: 2
-    - _Cutoff: 0.5
-    - _DetailAlbedoMapScale: 1
-    - _DetailNormalMapScale: 1
-    - _DstBlend: 0
-    - _EnvironmentReflections: 1
-    - _GlossMapScale: 0
-    - _Glossiness: 0
-    - _GlossyReflections: 0
-    - _Metallic: 0
-    - _OcclusionStrength: 1
-    - _Parallax: 0.0089
-    - _QueueControl: 0
-    - _QueueOffset: 0
-    - _ReceiveShadows: 1
-    - _ScreenSpaceReflections: 1
-    - _ScreenSpaceReflectionsContributeTransparent: 1
-    - _Smoothness: 1
-    - _SmoothnessTextureChannel: 1
-    - _SpecularHighlights: 1
-    - _SrcBlend: 1
-    - _Surface: 0
-    - _WorkflowMode: 0
-    - _ZWrite: 1
+    m_Floats: []
     m_Colors:
-    - _BaseColor: {r: 0.37166253, g: 0.7539923, b: 0.9056604, a: 1}
-    - _Color: {r: 1, g: 1, b: 1, a: 1}
-    - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
-    - _SpecColor: {r: 0.047169805, g: 0, b: 0, a: 1}
+    - _Crack: {r: 0.86, g: 0.96, b: 1, a: 1}
+    - _Deep: {r: 0.1, g: 0.42, b: 0.62, a: 1}
+    - _Drift: {r: 0.72, g: 0.85, b: 0.92, a: 1}
+    - _Middle: {r: 0.2, g: 0.6, b: 0.76, a: 1}
+    - _Pale: {r: 0.42, g: 0.78, b: 0.88, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

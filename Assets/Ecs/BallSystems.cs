@@ -1,4 +1,5 @@
 using Unity.Burst;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
@@ -21,6 +22,9 @@ namespace AfterTheFire
         /// Houses and the like, which the camera stays out of.
         public const int BuildingNumber = 11;
         public const uint Building = 1u << BuildingNumber;
+
+        /// Friends and strangers. The ball bumps into them, but nobody stands on them.
+        public const uint Character = 1u << 12;
         public const uint Ground = Island | Terrain | Ice;
 
         /// Trees ignore items and terrain.
@@ -65,6 +69,9 @@ namespace AfterTheFire
         private const float Reach = .1f;
         private const float FlyOffSpeed = 2.2f;
         private const float SolidGap = .04f;
+
+        /// Next to snow, anything steeper than this is a wall.
+        private const float Flat = .63f;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -112,7 +119,7 @@ namespace AfterTheFire
                     g.Impact = math.max(0f, -away);
                     if (g.Impact > 8f)
                         events.Add(new GameEvent
-                            {Type = GameEventType.Landed, Position = position, Strength = g.Impact});
+                            {Type = GameEventType.Landed, Position = position, Strength = g.Impact, Ground = g.Type});
                 }
 
                 if (g.WasTouching && !g.Touching) g.LeftAt = now;
@@ -135,20 +142,35 @@ namespace AfterTheFire
         {
             const float margin = .04f;
             const float reach = .5f;
-            if (!physics.SphereCast(position + math.up() * margin, radius * .92f, math.down(), reach + margin,
-                    out var hit, Layers.Query(Layers.Island | Layers.Ice | Layers.Default | Layers.Building)))
+            using var hits = new NativeList<ColliderCastHit>(8, Allocator.Temp);
+            var list = hits;
+            if (!physics.SphereCastAll(position + math.up() * margin, radius * .92f, math.down(), reach + margin,
+                    ref list, Layers.Query(Layers.Island | Layers.Ice | Layers.Default | Layers.Building)))
                 return;
 
-            // Tops of trees and signs are no place to stand.
-            var kind = SystemAPI.HasComponent<Surface>(hit.Entity)
-                ? SystemAPI.GetComponent<Surface>(hit.Entity).Kind
-                : SurfaceKind.Other;
-            var gap = (hit.Fraction * (reach + margin) - margin) * hit.SurfaceNormal.y - radius * .08f;
-            if (gap >= g.Gap || hit.SurfaceNormal.y < .2f || kind is SurfaceKind.Tree or SurfaceKind.WaySign) return;
+            // The closest one, but whoever stands on a ledge with a wall beside it stands on the ledge.
+            var onSnow = g.Gap < Reach;
+            var best = g.Gap;
+            foreach (var hit in list)
+            {
+                // Tops of trees and signs are no place to stand.
+                var kind = SystemAPI.HasComponent<Surface>(hit.Entity)
+                    ? SystemAPI.GetComponent<Surface>(hit.Entity).Kind
+                    : SurfaceKind.Other;
+                if (hit.SurfaceNormal.y < .2f || kind is SurfaceKind.Tree or SurfaceKind.WaySign) continue;
+                var gap = (hit.Fraction * (reach + margin) - margin) * hit.SurfaceNormal.y - radius * .08f;
+                if (onSnow && gap >= g.Gap) continue;
+                if (onSnow && hit.SurfaceNormal.y < Flat) continue;
+                var touches = gap < SolidGap;
+                var isBetter = touches && best < SolidGap && g.Type != GroundType.Snow ? hit.SurfaceNormal.y > g.Normal.y : gap < best;
+                if (!isBetter) continue;
 
-            g.Gap = gap;
-            g.Normal = hit.SurfaceNormal;
-            g.Type = kind == SurfaceKind.Ice ? GroundType.Ice : GroundType.Other;
+                best = gap;
+                g.Gap = gap;
+                g.Normal = hit.SurfaceNormal;
+                g.Type = kind == SurfaceKind.Ice ? GroundType.Ice : GroundType.Other;
+                onSnow = false;
+            }
         }
     }
 
@@ -163,6 +185,11 @@ namespace AfterTheFire
 
         /// How much of the pull of a slope the ball can hold against.
         private const float ClimbGrip = .9f;
+
+        /// Rock gets too steep for the spines between these two, as the upward part of its normal: around 45 degrees. Whoever
+        /// wants to go higher has to find the path.
+        private const float SheerRock = .66f;
+        private const float RollableRock = .76f;
 
         /// The spines spin this much faster than the ball rolls while it digs, in radians per second.
         private const float DigSpin = 24f;
@@ -209,12 +236,17 @@ namespace AfterTheFire
                 if (ground.Touching)
                 {
                     ball.Slamming &= ground.Landed;
+                    ball.Gliding = false;
                     Roll(ref velocity, ball, ground, move, input, Grip(field, ground, velocity, transform.ValueRO),
                         deltaTime, settings);
                 }
                 else
                 {
-                    Fly(ref velocity, ball, input, move, deltaTime, settings);
+                    var falls = velocity.y < .5f && now - math.max(ground.LeftAt, ground.JumpedAt) > .2d;
+                    ball.Gliding = settings.CanGlide && !frozen && input.Jump && !ball.Slamming && ball.StunTime <= 0f &&
+                                   (ball.Gliding || falls);
+                    if (ball.Gliding) Glide(ref velocity, ball, input, move, transform.ValueRO.Position, deltaTime, settings);
+                    else Fly(ref velocity, ball, input, move, deltaTime, settings);
                 }
 
                 if (!frozen && ball.StunTime <= 0f) Jump(ref ball, ref ground, ref velocity, events, transform.ValueRO.Position, now, settings);
@@ -258,15 +290,18 @@ namespace AfterTheFire
             // hedgehog steers uphill, so that every slope it can stand on can also be climbed.
             var gravity = new float3(0f, -settings.RiseGravity, 0f);
             var uphill = math.saturate(-math.dot(math.normalizesafe(normal.xz), move));
-            var grip = ClimbGrip * uphill * surface.Traction * math.smoothstep(.45f, .6f, normal.y);
+            var hold = ground.Type == GroundType.Snow
+                ? math.smoothstep(.45f, .6f, normal.y)
+                : math.smoothstep(SheerRock, RollableRock, normal.y);
+            var grip = ClimbGrip * uphill * surface.Traction * hold;
             velocity += (gravity - normal * math.dot(gravity, normal)) * ((1f - grip) * deltaTime);
 
             var topSpeed = (input.Sprint ? settings.SprintSpeed : settings.RollSpeed) * surface.SpeedFactor *
                            math.lerp(1f, 1.15f, ball.Growth);
 
             // Building takes care: the ball slows down while it lays snow, so ramps get steep enough to use.
-            var building = input.Release > 0f && ball.Snow > 0f && ground.Type == GroundType.Snow;
-            if (building) topSpeed = settings.BuildSpeed * math.clamp(ball.BuildPace, .25f, 1f);
+            var building = input.Release > 0f && ball.Snow > 0f && !ball.Emptied && ground.Type == GroundType.Snow;
+            if (building) topSpeed = settings.BuildSpeed * math.clamp(ball.BuildPace, .08f, 1f);
             else if (ball.Digging) topSpeed = settings.DigSpeed;
             var wanted = new float3(move.x, 0f, move.y);
             wanted -= normal * math.dot(wanted, normal);
@@ -294,6 +329,7 @@ namespace AfterTheFire
 
             // On top of a growing tower the ball stays where it is.
             if (building && strength <= .05f && speed < 2f) velocity = float3.zero;
+            if (ground.Type != GroundType.Snow) acceleration *= math.lerp(1f, math.lerp(.15f, 1f, hold), uphill);
             velocity = Approach(velocity, wanted, acceleration * surface.Traction * deltaTime);
 
             // Sit on the surface: softly up when pressed into it, down when just above it.
@@ -305,7 +341,7 @@ namespace AfterTheFire
             in BallSettings settings)
         {
             var rising = velocity.y > 0f && (input.Jump || !ball.Jumping);
-            var floating = input.Release > 0f && ball.Snow > .02f && velocity.y < 3f;
+            var floating = input.Release > 0f && ball.Snow > .02f && !ball.Emptied && velocity.y < 3f;
             velocity.y -= (floating ? settings.RiseGravity * .25f : rising ? settings.RiseGravity : settings.FallGravity) *
                           deltaTime;
             if (ball.Slamming) return;
@@ -319,26 +355,75 @@ namespace AfterTheFire
                 settings.AirAcceleration * deltaTime).xz;
         }
 
+        /// Hangs below the kite: sinks slowly, faster the more snow there is to carry, and rises where the air is warm.
+        private static void Glide(ref float3 velocity, in Ball ball, in PlayerInput input, float2 move, float3 position,
+            float deltaTime, in BallSettings settings)
+        {
+            const float light = 1.9f, heavy = 6f;
+            const float cruise = 12.5f, fast = 19f;
+            const float lift = 8f, reach = 6f, highest = 42f;
+            var climb = -math.lerp(light, heavy, ball.Growth);
+            foreach (var hearth in settings.WarmAir)
+            {
+                var above = position.y - hearth.y;
+                if (above < -2f || above > highest) continue;
+                var near = 1f - math.smoothstep(reach * .6f, reach, math.distance(position.xz, hearth.xz));
+                climb += near * (lift - climb) * (1f - math.smoothstep(highest * .7f, highest, above));
+            }
+
+            // Pulls the nose down.
+            if (input.Dig) climb -= 7f;
+            velocity.y += math.clamp(climb - velocity.y, -settings.RiseGravity * deltaTime, 45f * deltaTime);
+
+            // Always goes on in some direction, or it wouldn't fly.
+            var speed = math.length(velocity.xz);
+            var wanted = math.lengthsq(move) > .01f
+                ? move * math.max(input.Sprint ? fast : cruise, speed * (1f - .35f * deltaTime))
+                : math.normalizesafe(velocity.xz, ball.Heading) * math.max(6f, speed * (1f - .5f * deltaTime));
+            velocity.xz = Approach(new float3(velocity.x, 0f, velocity.z), new float3(wanted.x, 0f, wanted.y),
+                settings.AirAcceleration * 1.3f * deltaTime).xz;
+        }
+
         private static void Jump(ref Ball ball, ref Ground ground, ref float3 velocity,
             DynamicBuffer<GameEvent> events, float3 position, double now, in BallSettings settings)
         {
             if (ground.Touching && now - ground.JumpedAt > .15f) ball.Jumping = false;
+            var hold = ground.Type == GroundType.Other
+                ? math.smoothstep(SheerRock - .12f, RollableRock - .04f, ground.Normal.y)
+                : 1f;
+            if (ground.Touching) ball.Firm = hold > .5f;
+            if (ground.Touching && ball.Firm) ball.Kicked = false;
             if (now - ball.JumpRequestedAt > settings.JumpBuffer || !ground.IsGrounded(now, settings) || ball.Jumping ||
-                position.y > HighestJump) return;
+                position.y > HighestJump || !ball.Firm && ball.Kicked) return;
 
             // Jumping right out of a slam turns its force around.
-            var bounce = ball.SlammedAt > 0d && now - ball.SlammedAt < .3d;
-            var thinAir = 1f + 1.4f * math.saturate((position.y - 15f) / 45f);
-            var height = (bounce ? settings.SlamJumpHeight : settings.JumpHeight) * thinAir;
+            var bounce = ball.SlammedAt > 0d && now - ball.SlammedAt < .3d && ground.Type != GroundType.Other;
+            var height = bounce ? settings.SlamJumpHeight : settings.JumpHeight;
             var jump = math.sqrt(2f * settings.RiseGravity * height);
-            velocity.y = math.max(0f, velocity.y) * .8f + jump;
+
+            // A ramp of snow throws the ball as far as it is fast. Rock doesn't, or nobody would need the paths.
+            var carried = math.max(0f, velocity.y) * .8f;
+            if (ground.Type == GroundType.Other)
+            {
+                carried = math.min(carried, 2.5f) * hold;
+                jump *= math.lerp(.4f, 1f, hold);
+            }
+
+            // A wall can only be kicked away from.
+            if (!ball.Firm)
+            {
+                ball.Kicked = true;
+                velocity.xz = math.normalizesafe(ground.Normal.xz) * 7f;
+            }
+
+            velocity.y = carried + jump;
             ball.Jumping = true;
             ball.JumpRequestedAt = double.MinValue;
             ball.SlammedAt = 0d;
             ground.JumpedAt = now;
             ground.Touching = false;
             events.Add(new GameEvent
-                {Type = GameEventType.Jumped, Position = position, Strength = bounce ? 2f : 1f});
+                {Type = GameEventType.Jumped, Position = position, Strength = bounce ? 2f : 1f, Ground = ground.Type});
         }
 
         private static float3 Approach(float3 from, float3 to, float step)

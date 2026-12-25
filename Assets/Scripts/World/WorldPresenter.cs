@@ -96,16 +96,29 @@ public class WorldPresenter : MonoBehaviour
     private void Show(GameEvent change)
     {
         var volume = change.Strength * .05f;
+        var onIce = change.Ground == GroundType.Ice;
         switch (change.Type)
         {
+            case GameEventType.Landed when onIce:
+                HitIce(change.Position, change.Strength / 30f);
+                break;
             case GameEventType.Landed:
                 _ball.Burst(change.Position);
                 ShakeCamera(change.Strength * .025f);
                 SfxManager.Instance.PlaySfxWithPitch("collideWithTreeFire", Mathf.Min(.25f, change.Strength * .012f), .7f);
                 break;
             case GameEventType.Jumped:
-                if (change.Position.y > 25f) TutorialManager.Instance.JumpedHighUp();
+                if (onIce)
+                {
+                    Sounds.Vary("tick", .4f);
+                    break;
+                }
+
                 SfxManager.Instance.PlaySfxWithPitch("collideWithTreeFire", .12f, change.Strength > 1f ? 1.5f : 1.8f);
+                break;
+            case GameEventType.Slammed when onIce:
+                HitIce(change.Position, 1.2f);
+                ShakeCamera(.9f);
                 break;
             case GameEventType.Slammed:
                 _ball.Burst(change.Position, 1f + change.Strength * .4f);
@@ -190,6 +203,15 @@ public class WorldPresenter : MonoBehaviour
                 _islands[change.Source].ShowGreen(_planter.Planted);
                 break;
         }
+    }
+
+    /// Clear ice rings. When something lands really hard it cracks.
+    private void HitIce(Vector3 position, float strength)
+    {
+        ShakeCamera(strength * .7f);
+        var hard = strength > .75f;
+        Sounds.Vary(hard ? "crack" : "ice", Mathf.Clamp(strength * 1.1f, .2f, .9f));
+        if (strength > .45f) IceCracks.Add(position, .6f + strength * 1.5f);
     }
 
     private void ShakeCamera(float strength)

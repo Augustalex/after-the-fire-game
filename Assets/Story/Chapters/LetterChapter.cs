@@ -82,6 +82,7 @@ public partial class Story
             yield return Pause(3.4f);
         }
 
+        Cue("ember");
         yield return Say(
             "Saga: You cut my bridge.",
             "Bo: I did.",
@@ -93,6 +94,7 @@ public partial class Story
             "Bo: Mind the paint. ...Sis. I missed you.");
         Cheer(.3f);
         yield return Pause(1.5f);
+        EndCue(20f);
         yield return CutBack();
     }
 

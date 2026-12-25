@@ -22,12 +22,18 @@ public class StoryAssets : ScriptableObject
     /// Made by Art/story_sounds.py.
     public AudioClip[] sounds;
 
-    public AudioClip FindSound(string sound)
+    /// See CREDITS.md. The main tune is in SFXManager.
+    public AudioClip[] music;
+
+    public AudioClip FindSound(string sound) => Find(sounds, sound);
+    public AudioClip FindMusic(string tune) => Find(music, tune);
+
+    private static AudioClip Find(AudioClip[] clips, string clip)
     {
-        foreach (var candidate in sounds)
-            if (candidate.name == sound)
+        foreach (var candidate in clips)
+            if (candidate.name == clip)
                 return candidate;
-        Debug.LogError($"There is no sound called {sound}");
+        Debug.LogError($"There is no sound called {clip}");
         return null;
     }
 

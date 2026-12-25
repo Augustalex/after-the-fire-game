@@ -186,6 +186,7 @@ public partial class Story
 
     private IEnumerator SpringComes()
     {
+        Cue("spring");
         yield return Say("Ember: Is this it? Is this home?", "Kotte: This is it.", "Ember: It smells of beetles. I love it.");
         yield return Fade(1f, .5f);
         var home = new Vector3(4f, 3f, -18f);
@@ -199,14 +200,16 @@ public partial class Story
         yield return Say("Five hearths, all burning. And then, far away, something started to drip.", "Spring had been waiting for us to come home.");
         Mood.Haze = 1f;
         yield return CutBack();
+        EndCue(50f);
     }
 
     private IEnumerator TheLastFirework()
     {
         // From the top of whatever the player has built.
         var pad = BuildHill.Top(NaturalGround(LaunchSpot.x, LaunchSpot.y));
+        Cue("finale");
         yield return Fade(1f, .5f);
-        StepAside(pad.x + 5f, pad.z - 1f);
+        StepAside(pad.x + 6.6f, pad.z - 2.3f);
         var rocket = Props.Add("Rocket", pad + Vector3.up * .5f, 0f, 1.5f);
         Ember.Appear(pad + Vector3.up * 4f);
         Look(pad + new Vector3(-9f, 2.5f, -11f), pad + Vector3.up * 3f, .05f);
@@ -240,13 +243,20 @@ public partial class Story
         StartCoroutine(FillTheSky(high));
         Ember.RunTo(high + new Vector3(20f, 60f, 60f));
         yield return Pause(3f);
-        Hud.Celebrate("After the Fire", 4f, true);
-        yield return Pause(5f);
+        if (!Dialogue.AutoAdvance)
+        {
+            Sounds.Play("harp", .7f);
+            yield return Logo.Show().Shine(6.5f);
+        }
+
         Hud.Celebrate("Made by\nArt: Johan\nCode and design: August\nMusic, sound and effects: Jonas", 6f, true);
         yield return Pause(6.5f);
-        Hud.Celebrate("Thank you for playing.\nThe snow is all yours.", 6f, true);
+        Hud.Celebrate("More music and sounds by\nPeriTune, Kevin MacLeod, HorrorPen, Otto Halm\u00e9n,\nSoundKit, InspectorJ and Angel Perez Grandi", 6f, true);
+        yield return Pause(6.5f);
+        Hud.Celebrate("Thank you for playing!", 4f, true);
         yield return Pause(4f);
         yield return CutBack();
+        EndCue(12f);
         Mood.Set(Mood.Kind.Spring, 6f);
     }
 

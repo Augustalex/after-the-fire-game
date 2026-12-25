@@ -45,9 +45,28 @@ public static class StoryAssetBuilder
             "Assets/Sfx and Music/FIREWORKS_Segment_Rockets_Explode_03_stereo.wav");
         assets.sounds = Directory.GetFiles(Folder + "Sounds", "*.wav")
             .Select(path => AssetDatabase.LoadAssetAtPath<AudioClip>(path.Replace('\\', '/'))).ToArray();
+        assets.music = Directory.GetFiles(Folder + "Music").Where(path => !path.EndsWith(".meta"))
+            .Select(path => GetMusic(path.Replace('\\', '/'))).ToArray();
         assets.snow = GetPackedSnow();
         EditorUtility.SetDirty(assets);
         AssetDatabase.SaveAssets();
+    }
+
+    /// Read from the disk while it plays. All of it at once would fill the memory.
+    private static AudioClip GetMusic(string path)
+    {
+        var importer = (AudioImporter) AssetImporter.GetAtPath(path);
+        var settings = importer.defaultSampleSettings;
+        if (settings.loadType != AudioClipLoadType.Streaming)
+        {
+            settings.loadType = AudioClipLoadType.Streaming;
+            settings.compressionFormat = AudioCompressionFormat.Vorbis;
+            settings.quality = .6f;
+            importer.defaultSampleSettings = settings;
+            importer.SaveAndReimport();
+        }
+
+        return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
     }
 
     /// Turns the font from Art/pixel_font.py into one for TextMesh Pro, pixel by pixel.

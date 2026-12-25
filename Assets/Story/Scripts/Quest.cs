@@ -23,6 +23,9 @@ public class Quest
     /// Runs next to the other quests, and only gets the marker when there is nothing else to do.
     public bool InBackground;
 
+    /// Comes after the end of the story.
+    public bool IsLate;
+
     private readonly IEnumerator<Step> _steps;
 
     public Quest(string id, string name, IEnumerable<Step> steps)

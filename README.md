@@ -12,11 +12,15 @@ August - Programmer and Designer: https://augustalex.itch.io/
 
 Jonas - Sound, VFX, Programmer, Composer, Stressed: https://www.instagram.com/jonassandstedt/?hl=en
 
+More music and sounds by PeriTune, Kevin MacLeod, HorrorPen, Otto Halmén, SoundKit, InspectorJ and Angel_Perez_Grandi. See [CREDITS.md](CREDITS.md) for the titles and licences.
+
 ## Game description
 
 On midwinter night every island sends up a firework and makes a wish. In the morning there is smoke in the air, and the forest has burned. You are Kotte, a small hedgehog who rolls into a snowball. Put out the fires, help your neighbours to build up their islands again, and find out what really fell from the sky that night. The game is about duality: fire and ice, destruction and healing. You are both the villain and the hero.
 
 The snow is real. The ball grows by picking it up, leaves tracks that stay, and can lay it down again as ramps, walls and towers. Snow never comes from nowhere and never just disappears: what the ball picks up is what it can lay down, and holes fill up when snow is poured into them. Every quest is about using it: digging, reaching, filling, sheltering, drawing, racing, aiming, jumping and, in the end, carrying something warm through the cold.
+
+When the story is over, everybody goes home, and there is more to do: a giant pine far out in the snow desert, a violet cone that sings, a race against all the others, shooting stars to catch, and a kite.
 
 | | Keyboard | Gamepad |
 |---|---|---|
@@ -28,6 +32,7 @@ The snow is real. The ball grows by picking it up, leaves tracks that stay, and 
 | Lay snow | Ctrl or right mouse button | LT |
 | Roll up, stand up, talk, and whatever the game offers to do on the spot | E | B |
 | Dive (once learned) | E in the air | B in the air |
+| Fly the kite (once you have it) | Hold Space in the air, and dig to sink | Hold A in the air, and RT to sink |
 | Plant a cone, throw snow (once learned) | Q | X |
 | Unfold the note with the plan, and again to follow another quest | Tab | D-pad up |
 | Kotte's book: things to do, map, friends, skills and settings | I or Esc | Start |

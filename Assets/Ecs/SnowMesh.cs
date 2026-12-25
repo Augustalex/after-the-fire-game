@@ -113,6 +113,9 @@ namespace AfterTheFire
     [BurstCompile]
     public struct BuildVerticesJob : IJobParallelFor
     {
+        /// A layer of snow thinner than this doesn't cover the ice.
+        private const float BareIce = .04f;
+
         [ReadOnly] public NativeArray<int2> Tiles;
         [ReadOnly] public SnowField Field;
         [NativeDisableParallelForRestriction] [WriteOnly] public NativeArray<SnowVertex> Vertices;
@@ -125,9 +128,13 @@ namespace AfterTheFire
             {
                 var vertex = corner + new int2(x, z);
                 var i = SnowField.Index(vertex);
+
+                // Whoever digs all the way down sees the ice. At the same height the two would flicker through each other.
+                var height = Field.Height[i];
+                if (height < SnowField.Floor + BareIce) height -= BareIce * 6f;
                 Vertices[tile * SnowMesh.VertexCount + z * SnowMesh.Side + x] = new SnowVertex
                 {
-                    Position = new float3(x * SnowField.Spacing, Field.Height[i], z * SnowField.Spacing),
+                    Position = new float3(x * SnowField.Spacing, height, z * SnowField.Spacing),
                     Normal = Field.ReliefNormalAt(vertex),
                     State = new float2(Field.Packed[i], Field.Base[i] - Field.Height[i])
                 };

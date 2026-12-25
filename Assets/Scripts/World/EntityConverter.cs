@@ -228,7 +228,8 @@ public class EntityConverter
 
     private static BlobAssetReference<Collider> CreateShape(Transform frame, UnityEngine.Collider source)
     {
-        var filter = Layers.Filter(1u << source.gameObject.layer);
+        var isCharacter = source.GetComponentInParent<Npc>(true) || source.GetComponentInParent<WildNpc>(true);
+        var filter = Layers.Filter(isCharacter ? Layers.Character : 1u << source.gameObject.layer);
         var material = CreateMaterial(source);
         var toLocal = Frame(frame).inverse * source.transform.localToWorldMatrix;
         quaternion rotation = Quaternion.Inverse(frame.rotation) * source.transform.rotation;

@@ -30,13 +30,20 @@ namespace AfterTheFire
         private const float MinTimeOnFoot = .25f;
         private const float SnowNeededForBurst = .25f;
         private const float MinSlamHeight = .8f;
+        private const float TalkingDistance = 1.7f;
 
         [BurstCompile]
-        public void OnCreate(ref SystemState state) => state.RequireForUpdate<BallSettings>();
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<BallSettings>();
+            state.RequireForUpdate<PhysicsWorldSingleton>();
+            state.RequireForUpdate<SnowField>();
+        }
 
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            state.CompleteDependency();
             var settings = SystemAPI.GetSingleton<BallSettings>();
             var now = SystemAPI.Time.ElapsedTime;
             var deltaTime = SystemAPI.Time.DeltaTime;
@@ -92,18 +99,29 @@ namespace AfterTheFire
             if (ball.ValueRO.Growth > SnowNeededForBurst)
                 events.Add(new GameEvent {Type = GameEventType.SnowBurst, Position = position});
 
-            // The snow of the ball stays behind, and the hedgehog stands on top of it.
+            // The snow of the ball stays behind, and the hedgehog stands on top of it. Whoever comes to talk leaves it a few
+            // steps away instead, and stands face to face.
             var radius = GroundCheckSystem.BallRadius * transform.ValueRO.Scale;
+            var forward = math.mul(transform.ValueRO.Rotation, math.forward()) * new float3(1f, 0f, 1f);
+            var feet = position - new float3(0f, radius, 0f);
+            var heap = position.xz;
+            if (FindCompany(position, radius, out var company))
+            {
+                var away = math.normalizesafe((position - company).xz, -math.normalizesafe(forward.xz, new float2(0f, 1f)));
+                feet = StandingAt(company.xz + away * TalkingDistance, math.min(feet.y, company.y));
+                heap = company.xz + away * (TalkingDistance + 2f + radius * 2f);
+                forward = new float3(-away.x, 0f, -away.y);
+            }
+
             if (SystemAPI.GetComponent<Ground>(entity).Type == GroundType.Snow)
-                BallActions.DropSnow(ref ball.ValueRW, SystemAPI.GetBuffer<SnowStamp>(entity), position.xz, 1f);
+                BallActions.DropSnow(ref ball.ValueRW, SystemAPI.GetBuffer<SnowStamp>(entity), heap, 1f);
             ball.ValueRW.Snow = 0f;
             ball.ValueRW.Growth = 0f;
             ball.ValueRW.Visible = false;
             transform.ValueRW.Scale = ball.ValueRO.StartScale;
 
-            var forward = math.mul(transform.ValueRO.Rotation, math.forward()) * new float3(1f, 0f, 1f);
             var hog = SystemAPI.GetComponentRW<Hog>(entity);
-            hog.ValueRW.Position = position - new float3(0f, radius, 0f);
+            hog.ValueRW.Position = feet;
             hog.ValueRW.Rotation = quaternion.LookRotationSafe(forward, math.up());
             hog.ValueRW.VerticalSpeed = 0f;
 
@@ -114,6 +132,35 @@ namespace AfterTheFire
             player.ValueRW.Mode = PlayerMode.Walking;
             player.ValueRW.LastStartedWalking = now;
             events.Add(new GameEvent {Type = GameEventType.StartedWalking, Position = position});
+        }
+
+        /// Somebody within reach, and where their middle is.
+        private bool FindCompany(float3 position, float radius, out float3 company)
+        {
+            company = default;
+            var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
+            if (!physics.CalculateDistance(new PointDistanceInput
+                {
+                    Position = position, MaxDistance = radius + TalkingDistance, Filter = Layers.Query(Layers.Character)
+                }, out var closest)) return false;
+            company = physics.Bodies[closest.RigidBodyIndex].CalculateAabb().Center;
+            return true;
+        }
+
+        /// The ground there, if it is about as high as here.
+        private float3 StandingAt(float2 spot, float height)
+        {
+            var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
+            var isGround = physics.CastRay(new RaycastInput
+            {
+                Start = new float3(spot.x, height + 1.6f, spot.y), End = new float3(spot.x, height - 5f, spot.y),
+                Filter = Layers.Query(Layers.Island | Layers.Ice | Layers.Default | Layers.Building)
+            }, out var hit);
+            if (isGround) height = hit.Position.y;
+            ref readonly var field = ref SystemAPI.GetSingletonRW<SnowField>().ValueRO;
+            if (field.IsLoaded(spot) && math.abs(field.HeightAt(spot) - height) < 2.5f)
+                height = isGround ? math.max(height, field.HeightAt(spot)) : field.HeightAt(spot);
+            return new float3(spot.x, height, spot.y);
         }
 
         private void BecomeBall(ref SystemState state, Entity entity, DynamicBuffer<GameEvent> events, double now)

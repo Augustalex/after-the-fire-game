@@ -20,12 +20,14 @@ public class TelescopeInteractionController : MonoBehaviour, IPlayerZone
     private string What()
     {
         if (!_isNear || !Story.Instance.Knows("knows the truth")) return null;
+        if (Story.Instance.Knows("counts stars")) return "Press {use} to count shooting stars";
         return _telescopeOn ? "Press {use} to stop looking" : "Press {use} to look at the stars";
     }
 
     private void Toggle()
     {
-        if (_telescopeOn) TurnOff();
+        if (Story.Instance.Knows("counts stars")) Story.Instance.LookForStars();
+        else if (_telescopeOn) TurnOff();
         else TurnOn();
     }
 

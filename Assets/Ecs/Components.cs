@@ -17,7 +17,7 @@ namespace AfterTheFire
         public float PerlinNoiseScale;
         public float PerlinNoiseAmplitude;
         public float PerlinNoiseOffset;
-        public Unity.Collections.FixedList128Bytes<SnowDrift> Drifts;
+        public Unity.Collections.FixedList512Bytes<SnowDrift> Drifts;
     }
 
     /// Snow that the wind has piled up against an island. A way up where the cliffs are too high to jump.
@@ -27,6 +27,9 @@ namespace AfterTheFire
         public float2 Top;
         public float Height;
         public float Width;
+
+        /// Lies out in the open and is round. Adds to the snow that is there anyway.
+        public bool IsDune;
     }
 
     /// Entity prefabs and limits for the endless world.
@@ -72,6 +75,10 @@ namespace AfterTheFire
         public float MaxScale;
         public bool CanSlam;
         public bool CanThrow;
+
+        /// Has a kite. Warm air rises from these places, and carries it up.
+        public bool CanGlide;
+        public Unity.Collections.FixedList128Bytes<float3> WarmAir;
     }
 
     // ---- Snow -----------------------------------------------------------------------------------
@@ -155,6 +162,12 @@ namespace AfterTheFire
         public bool Visible;
         public bool Jumping;
 
+        /// The last thing the ball touched was flat enough to jump from.
+        public bool Firm;
+
+        /// Has kicked off from a sheer wall. Only once, until it finds firm ground again.
+        public bool Kicked;
+
         /// Diving towards the ground.
         public bool Slamming;
         public double SlammedAt;
@@ -178,8 +191,22 @@ namespace AfterTheFire
         /// How much of the ramp under construction there was snow for. The ball waits for the rest.
         public float BuildPace;
 
+        /// The ramp that is being built rises steadily from where it began, straight on under the ball.
+        public bool Ramping;
+        public float2 RampWay;
+        public float RampHeight;
+
+        /// Fills up holes before anything else, also shallow ones.
+        public bool Levelling;
+
         /// 0 for a bare ball, 1 at full size. Follows from Snow.
         public float Growth;
+
+        /// Out of snow while the key was still held. Until it is let go, the ball just rolls.
+        public bool Emptied;
+
+        /// Hangs below the kite.
+        public bool Gliding;
 
         /// Velocity going into the physics step, for judging how hard a hit was.
         public float3 IncomingVelocity;
@@ -292,13 +319,6 @@ namespace AfterTheFire
         public float LyingFor;
     }
 
-    /// Per-instance shader value for the cracks in the ice.
-    [MaterialProperty("_CrackLevel")]
-    public struct IceCrackLevel : IComponentData
-    {
-        public float Value;
-    }
-
     public enum IslandState : byte
     {
         OnFire,
@@ -360,5 +380,8 @@ namespace AfterTheFire
         public Entity Source;
         public float3 Position;
         public float Strength;
+
+        /// What the ball was on.
+        public GroundType Ground;
     }
 }

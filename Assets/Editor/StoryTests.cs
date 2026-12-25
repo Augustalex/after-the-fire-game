@@ -25,6 +25,9 @@ public class StoryTests
             Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("twins", Done), ("hill", Done)),
         nameof(FrostEndsInSpring) => Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("twins", Done), ("hill", Done),
             ("mountain", Done), ("stew", Done)),
+        nameof(EverybodyGoesHome) or nameof(GiantPineCanBeFelled) or nameof(VioletTreeGrows) or nameof(GreatRaceCanBeWon) or
+            nameof(StarsCanBeCaught) => Everything(),
+        nameof(KiteCanBeFlown) => Everything(("pine", Done), ("violet", Done), ("race", Done), ("stars", Done)),
         nameof(BridgeIsBuiltWhenThePlayerSaysSo) => Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("hill", Done),
             ("twins", 3)),
         nameof(GameIsSavedAndContinued) or nameof(StartingOverGivesANewGame) =>
@@ -37,6 +40,13 @@ public class StoryTests
         seed = 7, position = new Vector3(6f, 1.5f, -22f),
         quests = quests.Select(q => new SaveGame.QuestState {id = q.id, finished = q.finished}).ToArray()
     };
+
+    /// The whole story is over.
+    private static SaveGame Everything(params (string id, int finished)[] later) => Save(new[]
+    {
+        ("home", Done), ("carpenter", Done), ("gallery", Done), ("twins", Done), ("hill", Done), ("mountain", Done), ("stew", Done),
+        ("frost", Done)
+    }.Concat(later).ToArray());
 
     [UnitySetUp]
     public IEnumerator Play()
@@ -144,6 +154,72 @@ public class StoryTests
     }
 
     [UnityTest, Timeout(300000)]
+    public IEnumerator EverybodyGoesHome()
+    {
+        var homes = new[] {(Cast.Bo, "Island_1"), (Cast.Saga, "Island_2"), (Cast.Tuva, "Island_3"), (Cast.Ture, "Island_4")};
+        yield return Finish("afterwards");
+        Assert.IsTrue(Quest("afterwards").IsDone);
+        var islands = UnityEngine.Object.FindObjectsByType<global::Island>();
+        foreach (var (friend, home) in homes)
+        {
+            var island = islands.First(i => i.name == home).islandMesh.bounds;
+            var place = friend.Body.transform.position;
+            Assert.IsTrue(Mathf.Abs(place.x - island.center.x) < island.extents.x && Mathf.Abs(place.z - island.center.z) < island.extents.z,
+                $"{friend.Name} should be on {home}, but is at {place}");
+        }
+
+        yield return null;
+        foreach (var id in new[] {"pine", "violet", "race", "stars"}) Assert.IsTrue(Quest(id).IsVisible, $"{id} should be open now");
+        Assert.IsFalse(Quest("kite").IsVisible, "The present is still a secret");
+    }
+
+    [UnityTest, Timeout(300000)]
+    public IEnumerator GiantPineCanBeFelled()
+    {
+        yield return Finish("afterwards");
+        yield return Finish("pine");
+        Assert.IsTrue(Quest("pine").IsDone);
+        Assert.IsTrue(Story.Instance.Knows("kite frame"));
+    }
+
+    [UnityTest, Timeout(300000)]
+    public IEnumerator VioletTreeGrows()
+    {
+        yield return Finish("afterwards");
+        yield return Finish("violet");
+        Assert.IsTrue(Quest("violet").IsDone);
+        Assert.AreEqual(1, Story.Instance.transform.Cast<Transform>().Count(thing => thing.name == "VioletTree"));
+    }
+
+    [UnityTest, Timeout(300000)]
+    public IEnumerator GreatRaceCanBeWon()
+    {
+        yield return Finish("afterwards");
+        yield return Finish("race");
+        Assert.IsTrue(Quest("race").IsDone);
+        Assert.IsTrue(Cast.Friends.All(friend => friend.Body.gameObject.activeSelf), "Everybody should be back home after the race");
+    }
+
+    [UnityTest, Timeout(300000)]
+    public IEnumerator StarsCanBeCaught()
+    {
+        yield return Finish("afterwards");
+        yield return Finish("stars");
+        Assert.IsTrue(Quest("stars").IsDone);
+        Assert.AreEqual(Mood.Kind.Spring, Story.Instance.Mood.Current);
+    }
+
+    [UnityTest, Timeout(300000)]
+    public IEnumerator KiteCanBeFlown()
+    {
+        Assert.IsFalse(Story.Instance.CanFly, "Nobody has given the kite away yet");
+        yield return Finish("afterwards");
+        yield return Finish("kite");
+        Assert.IsTrue(Quest("kite").IsDone);
+        Assert.IsTrue(Story.Instance.CanFly);
+    }
+
+    [UnityTest, Timeout(300000)]
     public IEnumerator GameIsSavedAndContinued()
     {
         Assert.AreEqual(8, Quest("hill").Finished, "The quest should continue where it was");
@@ -179,6 +255,22 @@ public class StoryTests
     public IEnumerator EveryFriendCanBeReached([ValueSource(nameof(Friends))] string name)
     {
         yield return ClimbTo(name, Cast.Find(name).Body.transform.position, name == "Ture" ? 90f : 60f);
+    }
+
+    /// There is a path up Mt. Winter, with jumps in it. Going straight for the top shouldn't get anybody there.
+    [UnityTest, Timeout(300000)]
+    public IEnumerator MountainNeedsThePath([Values(0f, 90f, 180f, 270f)] float side)
+    {
+        var top = Cast.Ture.Body.transform.position;
+        var highest = 0f;
+        for (var i = 0; i < 3; i++)
+        {
+            var way = Quaternion.Euler(0f, side + i * 30f, 0f) * Vector3.forward;
+            yield return ClimbStraightTo(top, top + way * 75f, 14f, height => highest = Mathf.Max(highest, height));
+        }
+
+        Debug.Log($"TEST straight up Mt. Winter from {side}: {highest:0} m");
+        Assert.Less(highest, 40f, "Nobody should get up there without the path");
     }
 
     /// What the friends have built is solid, so it has to stand beside the way up.

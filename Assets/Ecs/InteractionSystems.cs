@@ -21,7 +21,6 @@ namespace AfterTheFire
     public partial struct BallCollisionSystem : ISystem
     {
         private const float HardHitSpeed = 6f;
-        private const float IceCrackSpeed = 15f;
         public const float HarvestSeconds = 60f * 10f;
 
         /// A tree only drops its cone when a big ball hits it at speed.
@@ -69,14 +68,8 @@ namespace AfterTheFire
 
                     var fallSpeed = -ball.IncomingVelocity.y;
                     var speed = math.length(ball.IncomingVelocity);
-                    if (fallSpeed > HardHitSpeed)
+                    if (fallSpeed > HardHitSpeed && !IsIce(ref state, other))
                         events.Add(new GameEvent {Type = GameEventType.HitHard, Source = other, Strength = fallSpeed});
-
-                    if (fallSpeed > IceCrackSpeed && SystemAPI.HasComponent<IceCrackLevel>(other))
-                    {
-                        var crack = SystemAPI.GetComponentRW<IceCrackLevel>(other);
-                        crack.ValueRW.Value = math.min(1f, crack.ValueRO.Value + .1f);
-                    }
 
                     if (SystemAPI.HasComponent<Item>(other))
                         Collect(ref state, ref ecb, other, ref inventory.ValueRW, events);
@@ -127,6 +120,10 @@ namespace AfterTheFire
 
             ecb.Playback(state.EntityManager);
         }
+
+        private static bool IsIce(ref SystemState state, Entity entity) =>
+            state.EntityManager.HasComponent<Surface>(entity) &&
+            state.EntityManager.GetComponentData<Surface>(entity).Kind == SurfaceKind.Ice;
 
         private static bool Contains(DynamicBuffer<BallContact> contacts, Entity entity)
         {

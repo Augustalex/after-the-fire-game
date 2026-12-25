@@ -37,11 +37,27 @@ public static class Props
         shape.radius = radius;
         shape.height = height + radius * 2f;
         shape.center = Vector3.up * (height * .5f);
-        Object.FindFirstObjectByType<ProceduralLandscapeGenerator>().MakeSolid(shape);
-        Object.Destroy(shape);
+        MakeSolid(shape);
         prop.transform.localScale = size;
         prop.layer = layer;
         return prop;
+    }
+
+    /// Something flat to stand on: a box, in the units of the model.
+    public static GameObject Block(GameObject prop, Vector3 center, Vector3 size)
+    {
+        var shape = prop.AddComponent<UnityEngine.BoxCollider>();
+        shape.center = center;
+        shape.size = size;
+        MakeSolid(shape);
+        return prop;
+    }
+
+    private static void MakeSolid(UnityEngine.Collider shape)
+    {
+        shape.gameObject.AddComponent<SolidBody>().Entity =
+            Object.FindFirstObjectByType<ProceduralLandscapeGenerator>().MakeSolid(shape);
+        Object.Destroy(shape);
     }
 
     /// A round lump of snow, for snowmen.
@@ -229,6 +245,17 @@ public static class Props
         }
 
         if (thing) Object.Destroy(thing.gameObject);
+    }
+}
+
+/// What the ball bumps into goes away together with the thing.
+public class SolidBody : MonoBehaviour
+{
+    public Unity.Entities.Entity Entity;
+
+    private void OnDestroy()
+    {
+        if (GameWorld.IsAlive && GameWorld.Entities.Exists(Entity)) GameWorld.Entities.DestroyEntity(Entity);
     }
 }
 

@@ -31,8 +31,7 @@ public class PlayerInventory : MonoBehaviour
     public void RegisterPickedUpWorm()
     {
         Change((ref Items i) => i.Beetles++);
-        Story.Instance.Hud.Celebrate("A beetle!\nFor the stew at Home");
-        SfxManager.Instance.PlaySfx("gettingBug");
+        Story.Instance.Hud.CatchBeetle();
     }
 
     public void ConsumeWorm() => Change((ref Items i) => i.Beetles--);

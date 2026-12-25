@@ -85,8 +85,30 @@ namespace AfterTheFire
             // The world slopes down into the sea far from the centre.
             const float slope = .15f;
             var height = math.max(-10f, math.min(noise, 500f * slope - math.length(world) * slope));
-            for (var i = 0; i < settings.Drifts.Length; i++) height = math.max(height, DriftHeight(world, settings.Drifts[i]));
+            for (var i = 0; i < settings.Drifts.Length; i++)
+                height = settings.Drifts[i].IsDune
+                    ? height + DuneHeight(world, settings.Drifts[i])
+                    : math.max(height, DriftHeight(world, settings.Drifts[i]));
             return height;
+        }
+
+        /// Round all over, with a long side towards the wind and a short one behind the crest.
+        private static float DuneHeight(float2 world, in SnowDrift dune)
+        {
+            const float lee = 15f;
+            var way = dune.Top - dune.Foot;
+            var length = math.length(way);
+            var direction = way / length;
+            var offset = world - dune.Foot;
+            var along = math.dot(offset, direction);
+            var across = (offset.x * direction.y - offset.y * direction.x) / dune.Width;
+            if (math.abs(across) >= 1f) return 0f;
+
+            // The crest bends back at the ends, like a moon.
+            along += across * across * 9f;
+            if (along <= 0f || along >= length + lee) return 0f;
+            var side = 1f - math.smoothstep(0f, 1f, math.abs(across));
+            return dune.Height * side * math.smoothstep(0f, length, along) * (1f - math.smoothstep(length, length + lee, along));
         }
 
         /// A long, even slope with sides that fall off more steeply.

@@ -26,6 +26,6 @@ public class IslandBeacon : MonoBehaviour, IPlayerZone
 
     public void OnPlayerEnter(PlayerMode mode)
     {
-        if (mode == PlayerMode.Ball) IslandWelcomeScreenController.Instance.Show(_islandInfo);
+        if (mode == PlayerMode.Ball) IslandSign.Show(_islandInfo);
     }
 }

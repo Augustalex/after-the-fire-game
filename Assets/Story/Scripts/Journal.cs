@@ -188,7 +188,9 @@ public class Journal : MonoBehaviour
         Open(0);
     }
 
-    private static List<Quest> Listed => Story.Instance.Quests.Where(q => q.HasBegun).ToList();
+    /// Once everybody is home, what is done makes room for what is new.
+    private static bool IsLater => Story.Instance.Knows("everybody is home");
+    private static List<Quest> Listed => Story.Instance.Quests.Where(q => q.HasBegun && (!q.IsDone || !IsLater || q.IsLate)).ToList();
 
     private void Open(int page)
     {
@@ -349,7 +351,9 @@ public class Journal : MonoBehaviour
             text.Remove(text.Length - 1, 1).Append("</indent>\n");
         }
 
-        text.Append($"\n{Ui.Paint($"Beetles for the stew: {stew} of 4", Ui.Faded)}");
+        text.Append(IsLater
+            ? $"\n{Ui.Paint($"\u2713 {Story.Instance.Quests.Count(q => q.IsDone && !q.IsLate)} chapters of the great fire", Ui.Faded)}"
+            : $"\n{Ui.Paint($"Beetles for the stew: {stew} of 4", Ui.Faded)}");
         return text.ToString();
     }
 
@@ -363,12 +367,13 @@ public class Journal : MonoBehaviour
         for (var i = 0; i < _flames.Length; i++)
             _flames[i].enabled = WorldMap.Places[i].island is { } island && Story.Instance.StateOf(island) == IslandState.OnFire &&
                                  Mathf.Repeat(Time.unscaledTime + i * .2f, 1f) < .8f;
-        _you.anchoredPosition = Round(WorldMap.Spot(GameWorld.GetPlayer<Unity.Transforms.LocalTransform>().Position));
+        _you.anchoredPosition = Round(Vector2.Max(Vector2.one * 4f,
+            Vector2.Min(new Vector2(MapWidth - 4f, MapHeight - 4f), WorldMap.Spot(GameWorld.GetPlayer<Unity.Transforms.LocalTransform>().Position))));
         var quests = Listed;
         var target = _rows[0] < quests.Count && quests[_rows[0]].IsVisible ? quests[_rows[0]].Current.Target : null;
         _target.gameObject.SetActive(target != null);
         if (target is { } place)
-            _target.anchoredPosition = Round(WorldMap.Spot(place)) + new Vector2(0f, Mathf.Repeat(Time.unscaledTime, 1f) < .5f ? 2f : 3f);
+            _target.anchoredPosition = Round(Vector2.Max(Vector2.one * 6f, Vector2.Min(new Vector2(MapWidth - 6f, MapHeight - 12f), WorldMap.Spot(place)))) + new Vector2(0f, Mathf.Repeat(Time.unscaledTime, 1f) < .5f ? 2f : 3f);
     }
 
     private static Vector2 Round(Vector2 spot) => new(Mathf.Round(spot.x), Mathf.Round(spot.y));
@@ -379,8 +384,8 @@ public class Journal : MonoBehaviour
         Take(_bigPhoto, friend.HasMet ? friend.Body.transform : null, friend.HasMet ? friend.Name : "?");
         var space = new string('\n', 8);
         if (!friend.HasMet) return space + "Someone I haven't talked to yet. " + (friend.Clue ?? "");
-        var quest = Story.Instance.Quests.FirstOrDefault(q => q.Friend == friend && q.HasBegun);
-        return space + Heading(friend.Name) + friend.About +
+        var quest = Story.Instance.Quests.Where(q => q.Friend == friend && q.HasBegun).OrderBy(q => !q.IsVisible).FirstOrDefault();
+        return space + Heading(friend.Name) + (Story.Instance.Knows("twins are friends") ? friend.About.Replace("They aren't talking.", "They never stop talking now.") : friend.About) +
                (friend.LastWords == null ? "" : $"\n\n{Ui.Paint($"\"{friend.LastWords}\"", Ui.Faded)}") +
                (quest is {IsVisible: true} ? $"\n\n{Task(quest)}" : "");
     }
@@ -389,7 +394,7 @@ public class Journal : MonoBehaviour
     {
         var story = Story.Instance;
         var bag = GameWorld.GetPlayer<AfterTheFire.Inventory>();
-        string Skill(bool known, string name, string how) => 
+        string Skill(bool known, string name, string how) =>
             known ? $"{name}\n<indent=10>{Ui.Paint(how, Ui.Faded)}</indent>\n" : Ui.Paint("? Not learned yet\n", Ui.Faded);
         var left = "<indent=84>" + Heading("Kotte") + "Small hedgehog. Good at rolling. Red mittens, blue scarf, a bit of soot.\n\n" +
                    Heading("In the bag") + $"Beetles {bag.Beetles}\nPine cones {bag.PineCones}\nLogs {bag.Logs}</indent>\n\n\n" +
@@ -400,7 +405,8 @@ public class Journal : MonoBehaviour
                     Skill(true, "Dig", "Hold {dig} (or C)") + Skill(true, "Lay snow", "Hold {build} (or right click)") +
                     Skill(true, "Stand up, roll up, talk", "{use}") + Skill(true, "Plant a pine cone", "{throw} on grass, standing up") +
                     Skill(story.CanDive, "Dive", "Jump, then {use} in the air. Digs deep") +
-                    Skill(story.CanThrow, "Throw snow", "{throw} as a ball");
+                    Skill(story.CanThrow, "Throw snow", "{throw} as a ball") +
+                    (story.CanFly ? Skill(true, "Fly the kite", "Hold {jump} in the air. Warm air lifts") : "");
         return (left, Ui.Keys(right));
     }
 
@@ -417,7 +423,8 @@ public class Journal : MonoBehaviour
                    string.Join("\n\n", rows.Select((row, i) => i == _rows[3] ? $"{Ui.Paint("\u25ba " + row, Ui.Red)}" : $"   {row}"));
         var right = Heading("Good to know") + "\nThe game saves by itself.\n\nPress {next} while playing to unfold the note, and again to " +
                     "follow another task.\n\nStarting over throws away your islands and all your tracks in the snow.\n\n\n" +
-                    Heading("Made by") + "\nArt: Johan\nCode and design: August\nMusic, sound and effects: Jonas";
+                    Heading("Made by") + "\nArt: Johan\nCode and design: August\nMusic, sound and effects: Jonas\n" +
+                    "More music: PeriTune, Kevin MacLeod, HorrorPen and Otto Halm\u00e9n";
         return (left, Ui.Keys(right));
     }
 }

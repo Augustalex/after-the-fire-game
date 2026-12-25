@@ -134,6 +134,75 @@ public class QuestHud : MonoBehaviour
             new Vector2(24f, 12f), Ui.Snow)).ToArray();
     }
 
+    // ---- The beetle -----------------------------------------------------------------------------
+
+    private int _beetlesInTheAir;
+
+    /// What the beetle does while it is held up, from the original game: how far it leans, where it is and how big.
+    private static readonly AnimationCurve Lean = Curve(0f, 0f, .48f, -6.2f, .67f, 6.2f, .78f, 12.4f, .95f, 11.9f, 1.27f, -8.8f,
+        1.33f, -10.8f, 1.57f, -11.4f, 1.67f, 17f, 1.72f, 26.9f, 2.1f, 26.6f, 2.17f, 0f);
+    private static readonly AnimationCurve Sideways = Curve(0f, 0f, .67f, 33.8f, 1.27f, -51.3f, 1.65f, 0f);
+    private static readonly AnimationCurve Up = Curve(0f, 31.7f, .17f, 35.8f, .38f, 35f, 1.67f, 35f);
+    private static readonly AnimationCurve Wide = Curve(0f, 20f, .1f, 46f, .17f, 52f, .38f, 50f, 1.6f, 50f, 1.7f, 65f, 1.8f, 46f);
+    private static readonly AnimationCurve High = Curve(0f, 20f, .1f, 40f, .17f, 52f, .38f, 50f, 1.6f, 50f, 1.7f, 38f, 1.8f, 62f);
+
+    private static AnimationCurve Curve(params float[] keys)
+    {
+        var curve = new AnimationCurve();
+        for (var i = 0; i < keys.Length; i += 2) curve.AddKey(keys[i], keys[i + 1]);
+        for (var i = 0; i < curve.length; i++) curve.SmoothTangents(i, 0f);
+        return curve;
+    }
+
+    /// Held up for everybody to see, and then it hops into the bag.
+    public void CatchBeetle()
+    {
+        _beetlesInTheAir++;
+        Story.Instance.StartCoroutine(HoldUpBeetle());
+    }
+
+    private IEnumerator HoldUpBeetle()
+    {
+        const float held = 1.72f;
+        const float flight = .5f;
+        var story = Story.Instance;
+        while (story.Dialogue.IsOpen || story.InScene || story.HasShows || _news.gameObject.activeSelf) yield return null;
+        SfxManager.Instance.PlaySfx("gettingBug");
+        var beetle = Ui.Picture("Beetle", Ui.Canvas, Vector2.one * .5f, Vector2.zero, Vector2.zero, story.assets.icons[0]);
+        beetle.rectTransform.pivot = new Vector2(.5f, 1f);
+        var words = OutlinedText.Add("Words", Ui.Canvas, Vector2.one * .5f, new Vector2(0f, -48f), new Vector2(300f, 24f), Ui.Sun, 2);
+        words.Value = "A beetle for the stew!";
+        for (var t = 0f; t < held; t += Time.deltaTime)
+        {
+            beetle.rectTransform.anchoredPosition = new Vector2(Sideways.Evaluate(t), Up.Evaluate(t)) * 2f;
+            beetle.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Lean.Evaluate(t));
+            beetle.rectTransform.sizeDelta = new Vector2(Wide.Evaluate(t), High.Evaluate(t)) * 2f;
+            words.Alpha = Mathf.Min(t / .15f, (held - t) / .15f);
+            yield return null;
+        }
+
+        Destroy(words.gameObject);
+        Sounds.Play("whoosh", .4f, 1.3f);
+        var from = beetle.rectTransform.anchoredPosition;
+        var size = beetle.rectTransform.sizeDelta;
+        var to = -Ui.Canvas.rect.size * .5f + new Vector2(20f, 30f);
+        for (var t = 0f; t < 1f; t += Time.deltaTime / flight)
+        {
+            var arc = Vector2.up * (4f * t * (1f - t) * 46f);
+            beetle.rectTransform.anchoredPosition = Vector2.Lerp(from, to, t * t) + arc;
+            beetle.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(26f, 380f, t));
+            beetle.rectTransform.sizeDelta = Vector2.Lerp(size, Vector2.one * 20f, t);
+            yield return null;
+        }
+
+        Destroy(beetle.gameObject);
+        _beetlesInTheAir--;
+        _beetleLanded = Time.time;
+        Sounds.Play("pop", .6f, 1.4f);
+    }
+
+    private float _beetleLanded = -10f;
+
     // ---- News and hints -------------------------------------------------------------------------
 
     /// A quest moved on.
@@ -318,10 +387,14 @@ public class QuestHud : MonoBehaviour
         var x = 10f;
         for (var i = 0; i < _bag.Length; i++)
         {
-            var count = i switch {0 => bag.Beetles, 1 => bag.PineCones, _ => bag.Logs};
+            var count = i switch {0 => bag.Beetles - _beetlesInTheAir, 1 => bag.PineCones, _ => bag.Logs};
             _bag[i].SetActive(count > 0);
-            if (count == 0) continue;
-            ((RectTransform) _bag[i].transform).anchoredPosition = new Vector2(x, 10f);
+            if (count <= 0) continue;
+
+            // Hops when the beetle lands in it.
+            var hop = i == 0 ? Mathf.Max(0f, 1f - (Time.time - _beetleLanded) / .4f) : 0f;
+            ((RectTransform) _bag[i].transform).anchoredPosition =
+                new Vector2(x, 10f + Mathf.Round(Mathf.Abs(Mathf.Sin(hop * Mathf.PI * 2f)) * hop * 9f));
             _bagCounts[i].Value = count.ToString();
             x += 40f;
         }

@@ -508,6 +508,11 @@ public class FillHole : Step
             return false;
         }
 
+        // Near the hole the ball fills it up before it builds anything.
+        var ball = GameWorld.GetPlayer<Ball>();
+        ball.Levelling = (Player - Middle).sqrMagnitude < 49f && _filled < Enough;
+        GameWorld.SetPlayer(ball);
+
         // The hole is there after the next step of the simulation.
         if (_before == null && SnowAt(Middle) > Middle.y - Tolerance) return false;
         if (_before == null)
@@ -519,7 +524,10 @@ public class FillHole : Step
         }
 
         _filled = _road.Select((spot, i) => Mathf.InverseLerp(_before[i], spot.y - Tolerance, SnowAt(spot)!.Value)).Average();
-        return _filled >= Enough;
+        if (_filled < Enough) return false;
+        ball.Levelling = false;
+        GameWorld.SetPlayer(ball);
+        return true;
     }
 }
 
@@ -823,6 +831,7 @@ public class Race : Step
     }
 
     public int Next => _next;
+    public bool IsOn => _next > 0;
     public override string Progress => _next == 0 ? $"{_seconds:0}s" : $"{_next}/{Gates.Length} {_left:0.0}s";
     public override Vector3? Target => Gates[_next] + Vector3.up * 2.5f;
 

@@ -10,18 +10,22 @@ public partial class Story
 
     private static readonly Vector2 LensSpot = new(84f, -78f);
     private static readonly Vector3 Telescope = new(155.9f, 73f, -133f);
-    private static readonly Vector2 ObservatorySpot = new(156f, -134f);
+    private static readonly Vector2 ObservatorySpot = new(158.6f, -136f);
+
+    /// Where the path up the mountain is broken.
+    private static readonly Vector3 GapInThePath = new(152.7f, 51f, -122.9f);
 
     private IEnumerable<Step> MountainChapter()
     {
         var island = _islands["Island_4"];
+        Props.Block(Props.Add("Ledge", GapInThePath, 90f, 1f, false), new Vector3(0f, -.1f, 0f), new Vector3(2.4f, .24f, 2.2f));
         yield return When("tuva is done", "twins are friends").Note("It is a long way up. The others need me first.");
 
         yield return GoToIsland("Follow the smoke south-east, to Mt. Winter", island.name, 82f).For(SaveTheTrees);
         yield return new Scene(() => Arrive(island.name, 34f, 16f,
             "Kotte: It's so high. And it's burning all the way up.",
             "Ture: Hello down there! I estimate nine fires! A tenth would have been a rounder number, but do come up!",
-            "Kotte: I've put out three islands. I can do a mountain. The air is thin up there, so I'll jump higher.")).For(SaveTheTrees);
+            "Kotte: I've put out three islands. I can do a mountain. The path goes round and round. Up I go.")).For(SaveTheTrees);
 
         yield return new PutOutFires(island, "Climb Mt. Winter, and put out the fires").For(SaveTheTrees);
         Cast.Ture.Chat("Mind the edge. There is rather a lot of it.", "Up here you are closer to everything except the shop.");
@@ -58,10 +62,10 @@ public partial class Story
         yield return new PlantTrees(island, "Plant pine cones on Mt. Winter").For(PlantAForest);
         Bloom(147f, -129f, 120f, 120f, 110, 14);
         WatchTheGreen(island);
-        Construct("Observatory", ObservatorySpot, 300f, 1.1f, 2f, 1.5f);
+        Construct("Observatory", ObservatorySpot, 200f, 1f, 1.8f, 1.5f);
 
         yield return new Talk(Cast.Ture, "Say goodbye to Ture",
-            "Ture: A proper roof over the telescope! Bo sent a drawing. It has five walls. I'm rather fond of it.",
+            "Ture: A proper observatory, right beside the telescope! Bo sent a drawing. It has ten walls. I counted twice.",
             "Ture: One beetle for Maj. I have named it Beetlejuice, after the star. Nobody laughs. It's a very good joke.").For(PlantAForest);
         GiveBeetle(Cast.Ture);
         Learned("ture is done");
@@ -72,6 +76,7 @@ public partial class Story
     private IEnumerator TheNightOfTheFire()
     {
         var before = Mood.Current;
+        Cue("truth");
         var start = Props.Ground(RocketSpot.x, RocketSpot.y);
         var high = start + new Vector3(2f, 24f, 14f);
         yield return Fade(1f, .6f);
@@ -101,5 +106,6 @@ public partial class Story
         yield return Fade(1f, .8f);
         Mood.Set(before, 0f);
         yield return CutBack();
+        EndCue(25f);
     }
 }

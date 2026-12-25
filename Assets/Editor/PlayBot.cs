@@ -278,13 +278,36 @@ public static class PlayBot
         var side = Mathf.CeilToInt(reach / cell) * 2 + 1;
         var ground = new Vector3[side * side];
         var onIsland = new bool[side * side];
+        var stands = new bool[side * side];
         for (var i = 0; i < ground.Length; i++)
         {
             var x = goal.x + (i % side - side / 2) * cell;
             var z = goal.z + (i / side - side / 2) * cell;
             var snow = Story.NaturalGround(x, z);
-            onIsland[i] = Props.IslandBelow(x, z, out var height) && height > snow.y + .3f;
+            onIsland[i] = SolidBelow(x, z, out var height, out var flatness) && height > snow.y + .3f;
+            stands[i] = !onIsland[i] || flatness > Standable;
             ground[i] = onIsland[i] ? new Vector3(x, height, z) : snow;
+        }
+
+        // The middle of a path is safer than its edge.
+        var isEdge = new bool[ground.Length];
+        for (var i = side + 1; i < ground.Length - side - 1; i++)
+            isEdge[i] = new[] {-side - 1, -side, -side + 1, -1, 1, side - 1, side, side + 1}.Any(near =>
+                !stands[i + near] || ground[i + near].y < ground[i].y - 1.5f);
+
+        // Whether a jump clears the rock on its way.
+        bool FliesOver(int from, int to)
+        {
+            var steps = Mathf.CeilToInt(Flat(ground[to] - ground[from]) * 1.5f);
+            for (var i = 1; i < steps; i++)
+            {
+                var t = i / (float) steps;
+                var x = Mathf.RoundToInt(Mathf.Lerp(from % side, to % side, t));
+                var z = Mathf.RoundToInt(Mathf.Lerp(from / side, to / side, t));
+                if (ground[z * side + x].y > Mathf.Lerp(ground[from].y, ground[to].y, t) + .4f + 10.4f * t * (1f - t)) return false;
+            }
+
+            return true;
         }
 
         // Dijkstra from the goal down to the first snow. Steep steps cost a lot more than detours.
@@ -305,15 +328,21 @@ public static class PlayBot
                 break;
             }
 
-            for (var dz = -1; dz <= 1; dz++)
-            for (var dx = -1; dx <= 1; dx++)
+            for (var dz = -Leapable; dz <= Leapable; dz++)
+            for (var dx = -Leapable; dx <= Leapable; dx++)
             {
                 var (x, z) = (at % side + dx, at / side + dz);
                 if (dx == 0 && dz == 0 || x < 0 || z < 0 || x >= side || z >= side) continue;
                 var to = z * side + x;
+                if (!stands[to]) continue;
                 var slope = Slope(ground[to], ground[at]);
-                var total = so + 1f + Mathf.Pow(slope * 1.6f, 6f);
-                if (total >= cost[to]) continue;
+                var rolls = Mathf.Abs(dx) <= 1 && Mathf.Abs(dz) <= 1 && slope <= Rollable;
+                var up = ground[at].y - ground[to].y;
+                var far = Flat(ground[at] - ground[to]);
+                if (!rolls && (!onIsland[at] || up < -4f || far > Leapable || up > Jumpable - 23f * Mathf.Pow(Mathf.Max(0f, far / 12.5f - .547f), 2f)))
+                    continue;
+                var total = so + far + (rolls ? Mathf.Pow(slope * 1.6f, 6f) : 30f + Mathf.Max(0f, up) * 6f + far) + (isEdge[to] ? 2f : 0f);
+                if (total >= cost[to] || !rolls && !FliesOver(to, at)) continue;
                 queue.Remove((cost[to], to));
                 cost[to] = total;
                 next[to] = at;
@@ -325,11 +354,35 @@ public static class PlayBot
         steepest = 0f;
         for (var at = end; at >= 0; at = next[at])
         {
-            if (way.Count > 0) steepest = Mathf.Max(steepest, Slope(way[^1], ground[at]));
+            if (way.Count > 0) steepest = Mathf.Max(steepest, ground[at].y - way[^1].y);
             way.Add(ground[at]);
         }
 
         return way;
+    }
+
+    /// How flat rock has to be, as the upward part of its normal, before a ball can roll up it and jump from it.
+    private const float Standable = .73f;
+
+    /// How steep a slope a ball can roll up, and how high it can jump, with a bit to spare.
+    private const float Rollable = .8f;
+    private const float Jumpable = 3.6f;
+
+    /// How far it can jump, in metres.
+    private const int Leapable = 10;
+
+    /// Islands, and what has been built on them.
+    private static bool SolidBelow(float x, float z, out float height, out float flatness)
+    {
+        (height, flatness) = (0f, 0f);
+        var physics = Entities.CreateEntityQuery(typeof(PhysicsWorldSingleton)).GetSingleton<PhysicsWorldSingleton>();
+        if (!physics.CastRay(new RaycastInput
+            {
+                Start = new float3(x, 120f, z), End = new float3(x, -4f, z),
+                Filter = Layers.Query(Layers.Island | Layers.Building | Layers.Default)
+            }, out var hit)) return false;
+        (height, flatness) = (hit.Position.y, hit.SurfaceNormal.y);
+        return true;
     }
 
     private static float Slope(Vector3 from, Vector3 to) => Mathf.Abs(to.y - from.y) / Flat(to - from);
@@ -339,19 +392,84 @@ public static class PlayBot
     {
         var way = WayUp(goal, reach, out var steepest);
         Assert.Greater(way.Count, 0, $"There should be a way up to {who}");
-        Debug.Log($"TEST way to {who}: {way.Count} m, {goal.y - way[0].y:0} m up, steepest {steepest:0.00}");
+        Debug.Log($"TEST way to {who}: {way.Count} m, {goal.y - way[0].y:0} m up, highest step {steepest:0.0} m");
         var start = way[0] + new Vector3(way[0].x - way[2].x, 0f, way[0].z - way[2].z).normalized * 4f;
         yield return BallAt(start, 1f);
         var began = Time.time;
+        var falls = 0;
         for (var i = 0; i < way.Count - 1; i++)
         {
             var to = way[i];
-            yield return DriveTo(() => to, () => Flat(to - (Vector3) Position) < 1.6f && to.y - Position.y < 1f, 12f,
+            bool HasFallen() => Position.y < to.y - 6f;
+            if (i > 0 && (Flat(to - way[i - 1]) > 1.5f || Slope(way[i - 1], to) > Rollable))
+            {
+                Debug.Log($"TEST jumps from {way[i - 1]} to {to}");
+                yield return JumpTo(way[i - 1], to);
+            }
+
+            yield return DriveTo(() => to, () => HasFallen() || Flat(to - (Vector3) Position) < 1.6f && to.y - Position.y < 1f, 12f,
                 $"{who} (at {i} of {way.Count} m)", false);
+            if (!HasFallen()) continue;
+
+            // Tries again from a few steps before.
+            Assert.Less(falls++, 4, $"Fell off the way to {who} too often, last at {to}");
+            i = Mathf.Max(0, i - 4);
+            yield return BallAt(way[i], 1f);
         }
 
         yield return DriveTo(() => goal, () => Vector3.Distance(Position, goal) < 3.5f, 8f, who, false);
         Debug.Log($"TEST climbed to {who} in {Time.time - began:0.0} s");
+    }
+
+    /// Stops at the edge, jumps with the key held, and steers down onto the spot.
+    private static IEnumerator JumpTo(Vector3 from, Vector3 to)
+    {
+        for (var end = Time.time + 4f; Time.time < end && (Flat(from - (Vector3) Position) > .5f || math.length(Velocity.xz) > 1.5f);)
+        {
+            var step = Vector2.ClampMagnitude(new Vector2(from.x - Position.x, from.z - Position.z) * .4f - (Vector2) Velocity.xz * .12f, .7f);
+            Press((ref PlayerInput i) => (i.Move, i.Sprint) = (step, false));
+            yield return null;
+            if (Position.y < from.y - 3f) yield break;
+        }
+
+        var start = Time.time;
+        while (Time.time < start + 1.6f && (Time.time < start + .4f || !GameWorld.GetPlayer<Ground>().Touching))
+        {
+            var way = to - (Vector3) Position;
+            var speed = Flat(way) / Mathf.Max(.15f, .95f - (Time.time - start));
+            Press((ref PlayerInput i) =>
+            {
+                i.Move = math.normalizesafe(new float2(way.x, way.z)) * Mathf.Clamp01(speed / Settings.SprintSpeed);
+                i.Sprint = true;
+                i.JumpPressed |= Time.time < start + .1f;
+                i.Jump = true;
+            });
+            yield return null;
+        }
+
+        LetGo();
+    }
+
+    /// Runs at a mountain at full speed and jumps all the time.
+    public static IEnumerator ClimbStraightTo(Vector3 goal, Vector3 from, float seconds, Action<float> reached)
+    {
+        yield return BallAt(Props.Ground(from.x, from.z) + Vector3.up, 1f);
+        for (var end = Time.time + seconds; Time.time < end;)
+        {
+            var way = new Vector3(goal.x - Position.x, 0f, goal.z - Position.z).normalized;
+            var jump = GameWorld.GetPlayer<Ground>().Touching;
+            Press((ref PlayerInput i) =>
+            {
+                i.Move = new float2(way.x, way.z);
+                i.Sprint = true;
+                i.JumpPressed |= jump;
+                i.Jump = true;
+            });
+            reached(Position.y);
+            yield return null;
+        }
+
+        LetGo();
     }
 
     // ---- Quests ---------------------------------------------------------------------------------
@@ -367,7 +485,8 @@ public static class PlayBot
             var (step, number, start) = (quest.Current, quest.Finished, Time.time);
             if (step is Until)
             {
-                yield return Seconds(.2f);
+                // On a busy computer it takes a while until a saved game has found its place.
+                for (var end = Time.time + 3f; quest.Current == step && Time.time < end;) yield return null;
                 if (quest.Current == step) yield break;
                 continue;
             }
@@ -483,11 +602,95 @@ public static class PlayBot
                 var finished = false;
                 yield return DriveTo(() => carry.To, () => finished |= Vector3.Distance(Position, carry.To) < 4.2f, 45f, "the hearth");
                 break;
+            case FollowFlags trail:
+                foreach (var flag in trail.Flags)
+                {
+                    yield return BallAt(flag, 1f);
+                    yield return Seconds(.1f);
+                }
+
+                break;
+            case FellGiant giant:
+                for (var tries = 0; tries < 8 && !giant.Falls; tries++)
+                {
+                    var side = Quaternion.Euler(0f, tries * 100f, 0f) * Vector3.forward;
+                    yield return BallAt(giant.Foot + side * 14f, Settings.MaxScale);
+                    yield return DriveTo(() => giant.Foot, () => giant.Falls || Flat(giant.Foot - (Vector3) Position) < 3.2f, 6f, "the giant pine");
+                    yield return Seconds(1f);
+                }
+
+                break;
+            case Collect collect:
+                foreach (var spot in collect.Spots)
+                {
+                    yield return BallAt(spot, 1f);
+                    yield return Seconds(.1f);
+                }
+
+                break;
+            case Listen listen:
+                yield return BallAt(listen.Spot + Vector3.right * 20f, 1f);
+                yield return DriveTo(() => listen.Spot, () => listen.IsFound, 8f, "what sings", false);
+                break;
+            case BigRace race:
+                for (var tries = 0; tries < 3 && Quest("race").Current == race; tries++)
+                {
+                    yield return BallAt(race.Start + Vector3.left * 4f, Settings.MaxScale);
+                    yield return PressUse();
+                    yield return WaitFor(() => race.IsOn, 8f, "the race to start");
+                    yield return DriveTo(() => race.Ahead, () => !race.IsOn, 140f, "the end of the race");
+                    yield return WaitFor(() => race.IsWaiting, 10f, "the race to be over");
+                    Debug.Log($"TEST race {tries}: {race.Result}");
+                    yield return Seconds(.2f);
+                }
+
+                break;
+            case StayUp:
+                yield return BecomeBall();
+                MoveBall(Position + new float3(0f, 24f, 0f), default, 1f);
+                yield return Glide(() => Position, () => Story.Instance.Quests.All(q => q.Current != step), 8f, "stay in the air");
+                break;
+            case RideWarmAir ride:
+                yield return BallAt(ride.Hearth, 1f, 7f);
+                yield return Glide(() => ride.Hearth + Vector3.up * 60f, () => Story.Instance.Quests.All(q => q.Current != step), 20f,
+                    "ride the warm air");
+                break;
+            case FlyThrough fly:
+                // From the top of the mountain and all the way, without touching the ground.
+                yield return BecomeBall();
+                MoveBall(new float3(150f, 75.5f, -128f), new float3(-8f, 3f, 5f), 1f);
+                for (var i = 0; i < fly.Hoops.Length; i++)
+                {
+                    var number = i;
+                    yield return Glide(() => fly.Hoops[number], () => !fly.IsLeft(number), 12f, $"hoop {i}");
+                    Debug.Log($"TEST hoop {i} at {Position}");
+                }
+
+                break;
             case FillPot:
                 yield return StandAt(Pot.Instance.transform.position + Vector3.up * 1.5f);
                 yield return PressUse();
                 break;
         }
+    }
+
+    /// Below the kite. Lets go of the key for a moment whenever they are too high.
+    private static IEnumerator Glide(Func<Vector3> place, Func<bool> arrived, float seconds, string what)
+    {
+        for (var end = Time.time + seconds; !arrived();)
+        {
+            if (Time.time > end) Assert.Fail($"Couldn't fly to {what} in {seconds} s. Stopped at {Position}, {place()} is the goal");
+            var way = place() - (Vector3) Position;
+            var time = Flat(way) / 12f;
+            Press((ref PlayerInput i) =>
+            {
+                i.Move = (Vector2) Vector2.ClampMagnitude(new Vector2(way.x, way.z), 1f);
+                i.Jump = way.y > -1.9f * time - 1f;
+            });
+            yield return null;
+        }
+
+        LetGo();
     }
 
     private static float Flat(Vector3 way) => new Vector2(way.x, way.z).magnitude;

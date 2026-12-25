@@ -52,7 +52,11 @@ namespace AfterTheFire
 
         /// Cubic metres a full-size ball can let go of per second.
         private const float LayRate = 10f;
-        private const float RampSlope = .55f;
+        private const float RampRate = 17f;
+        private const float RampSlope = .6f;
+
+        /// How fast a ramp can bend, in radians per second. Slow enough to forgive a shaky hand.
+        private const float RampBend = 1.6f;
 
         /// How much deeper a track gets every time it is used, in metres per metre rolled.
         private const float Wear = .08f;
@@ -94,7 +98,9 @@ namespace AfterTheFire
                 var touching = ground.ValueRO.Touching;
                 var onSnow = touching && ground.ValueRO.Type == GroundType.Snow;
                 var able = ball.StunTime <= 0f && !player.ValueRO.Busy;
-                var laying = able && input.ValueRO.Release > 0f && ball.Snow > 0f && (onSnow || !touching);
+                var releasing = input.ValueRO.Release > 0f;
+                ball.Emptied &= releasing;
+                var laying = able && releasing && !ball.Emptied && ball.Snow > 0f && (onSnow || !touching);
                 ball.Digging = able && !laying && input.ValueRO.Dig && onSnow;
 
                 if (ground.ValueRO.Landed) Land(ref field, ref ball, position, radius, ground.ValueRO.Impact, onSnow);
@@ -103,21 +109,23 @@ namespace AfterTheFire
                     var size = SlamSize(radius, ground.ValueRO.Impact);
                     ball.Slamming = false;
                     ball.SlammedAt = SystemAPI.Time.ElapsedTime;
-                    events.Add(new GameEvent {Type = GameEventType.Slammed, Position = position, Strength = size});
+                    events.Add(new GameEvent {Type = GameEventType.Slammed, Position = position, Strength = size, Ground = ground.ValueRO.Type});
                     splashes.Add(new Splash {Position = position, Radius = size + 1f});
                 }
 
                 if (laying)
                 {
-                    var budget = math.min(ball.Snow, LayRate * input.ValueRO.Release * deltaTime *
-                                                     math.lerp(.6f, 1f, ball.Growth));
-                    ball.Snow -= Lay(ref field, position, flat, speed, radius, budget, onSnow, out var share);
+                    var time = input.ValueRO.Release * deltaTime;
+                    ball.Snow -= Lay(ref field, ref ball, position, speed > 1.5f ? flat / speed : input.ValueRO.Move,
+                        math.lengthsq(input.ValueRO.Move) > .04f, radius, time, deltaTime, onSnow, out var share);
                     ball.BuildPace = math.lerp(ball.BuildPace, share, .3f);
+                    ball.Emptied = ball.Snow <= .01f;
                 }
                 else
                 {
                     // Whatever is in the way gives way, also when the ball flies through a pile.
                     ball.BuildPace = 1f;
+                    ball.Ramping = false;
                     var from = math.distance(ball.PressedAt, position) < 2f ? ball.PressedAt : position;
                     var removed = SnowBrush.Press(ref field, from, position, radius, onSnow ? Wear * speed * deltaTime : 0f);
                     if (ball.Digging) removed += SnowBrush.Dig(ref field, position, radius, DigRate * deltaTime);
@@ -133,31 +141,52 @@ namespace AfterTheFire
             }
         }
 
-        /// Returns the volume that was used.
-        private static float Lay(ref SnowField field, float3 position, float2 velocity, float speed, float radius,
-            float budget, bool onSnow, out float share)
+        /// Lets go of snow for `time` seconds, or as long as there is any. Returns the volume that was used.
+        private static float Lay(ref SnowField field, ref Ball ball, float3 position, float2 way, bool steering,
+            float radius, float time, float deltaTime, bool onSnow, out float share)
         {
             share = 1f;
+            var pace = math.lerp(.6f, 1f, ball.Growth);
+            var loose = math.min(ball.Snow, LayRate * time * pace);
             if (!onSnow)
             {
                 // Falling snow lands below the ball.
-                if (position.y - field.HeightAt(position.xz) < 14f) SnowBrush.Pile(ref field, position.xz, radius, budget);
-                return budget;
+                ball.Ramping = false;
+                if (position.y - field.HeightAt(position.xz) < 14f) SnowBrush.Pile(ref field, position.xz, radius, loose);
+                return loose;
             }
 
-            if (SnowBrush.IsInHole(field, position.xz, radius))
-                return SnowBrush.Fill(ref field, position.xz, radius, budget);
+            // The ball always sits in a dent of its own, so that isn't a hole to someone who wants to build.
+            var deep = ball.Levelling ? .12f : SnowBrush.Sink(radius) + (steering ? .5f : .1f);
+            if (!ball.Ramping && SnowBrush.IsInHole(field, position.xz, radius, deep))
+                return SnowBrush.Fill(ref field, position.xz, radius, loose);
 
-            if (speed < .6f)
+            if (!steering || math.lengthsq(way) < .01f)
             {
-                SnowBrush.Pile(ref field, position.xz, radius, budget);
-                return budget;
+                ball.Ramping = false;
+                SnowBrush.Pile(ref field, position.xz, radius, loose);
+                return loose;
             }
 
-            var direction = velocity / speed;
-            var used = SnowBrush.Ramp(ref field, position.xz, field.HeightAt(position.xz), direction, radius, RampSlope,
-                budget, out share);
-            return used;
+            var under = field.HeightAt(position.xz);
+            way = math.normalize(way);
+            if (!ball.Ramping)
+            {
+                ball.Ramping = true;
+                ball.RampWay = way;
+                ball.RampHeight = under;
+            }
+
+            var bend = math.clamp(math.atan2(ball.RampWay.x * way.y - ball.RampWay.y * way.x, math.dot(ball.RampWay, way)),
+                -RampBend * deltaTime, RampBend * deltaTime);
+            math.sincos(bend, out var sin, out var cos);
+            ball.RampWay = new float2(ball.RampWay.x * cos - ball.RampWay.y * sin, ball.RampWay.x * sin + ball.RampWay.y * cos);
+
+            // Rises as far as the ball has come, and never far above what is really there.
+            var rolled = math.dot(position.xz - ball.PressedAt.xz, ball.RampWay);
+            ball.RampHeight = math.clamp(ball.RampHeight + math.clamp(rolled, 0f, 1f) * RampSlope, under, under + .5f);
+            return SnowBrush.Ramp(ref field, position.xz, ball.RampHeight, ball.RampWay, radius, RampSlope,
+                math.min(ball.Snow, RampRate * time * pace), out share);
         }
 
         private static float SlamSize(float radius, float impact) => radius * 1.8f + impact * .045f;

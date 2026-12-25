@@ -47,10 +47,10 @@ public class Npc : MonoBehaviour, IPlayerZone
     /// Comes rolling along the ground, and stands up when they get there.
     public IEnumerator RollTo(Vector3 from, Vector3 to, Vector3 facing, float seconds, Func<Vector3, float> ground = null)
     {
-        const float radius = .55f;
         MoveTo(to);
         _animator.SetBool(IsBall, true);
-        _animator.Update(2f);
+        for (var i = 0; i < 4; i++) _animator.Update(.5f);
+        var (middle, radius) = Measure(transform);
         var way = Vector3.ProjectOnPlane(to - from, Vector3.up);
         var forward = Quaternion.LookRotation(way);
         var rolled = 0f;
@@ -63,7 +63,7 @@ public class Npc : MonoBehaviour, IPlayerZone
             rolled += Vector3.ProjectOnPlane(spot - last, Vector3.up).magnitude / radius * Mathf.Rad2Deg;
             last = spot;
             var turn = forward * Quaternion.Euler(rolled, 0f, 0f);
-            transform.SetPositionAndRotation(spot + Vector3.up * radius - turn * Vector3.up * radius, turn);
+            transform.SetPositionAndRotation(spot + Vector3.up * radius - turn * middle, turn);
             yield return null;
         }
 
@@ -72,6 +72,30 @@ public class Npc : MonoBehaviour, IPlayerZone
         _animator.SetBool(IsBall, false);
         Smoke.Dust(to, .4f, 8);
         Sounds.Vary("pop", .5f, 1.1f, to);
+    }
+
+    /// The middle of the body as it is posed right now, seen from where it stands, and how far out it goes.
+    public static (Vector3 middle, float radius) Measure(Transform body)
+    {
+        var posed = new Mesh();
+        var box = new Bounds();
+        var isFirst = true;
+        foreach (var skin in body.GetComponentsInChildren<SkinnedMeshRenderer>())
+        {
+            skin.BakeMesh(posed, true);
+            foreach (var corner in posed.vertices)
+            {
+                var point = Quaternion.Inverse(body.rotation) * (skin.transform.TransformPoint(corner) - body.position);
+                if (isFirst) box = new Bounds(point, Vector3.zero);
+                else box.Encapsulate(point);
+                isFirst = false;
+            }
+        }
+
+        Destroy(posed);
+
+        // The scarf sticks out at the sides, so only the round outline counts.
+        return isFirst ? (Vector3.up * .55f, .55f) : (box.center, (box.extents.y + box.extents.z) * .5f);
     }
 
     public void OnPlayerEnter(PlayerMode mode)

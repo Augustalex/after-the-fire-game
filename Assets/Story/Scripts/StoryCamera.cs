@@ -212,17 +212,8 @@ public partial class Story
             Look(home + new Vector3(-13f, 9f, -15f), home + new Vector3(0f, 4f, 0f), new Vector3(.5f, .05f, -.3f));
         }
 
-        var canvas = Ui.Canvas;
-        var logo = Ui.Picture("Logo", canvas, new Vector2(.5f, .7f), Vector2.zero, new Vector2(256f, 256f), assets.logo);
-        logo.rectTransform.pivot = Vector2.one * .5f;
-        var shadow = Ui.Picture("Shadow", logo.transform, Vector2.one * .5f, new Vector2(2f, -2f), new Vector2(256f, 256f), assets.logo);
-        shadow.rectTransform.pivot = Vector2.one * .5f;
-        shadow.color = Ui.Ink;
-
-        // Children are drawn on top, so the letters have to come last.
-        var letters = Ui.Picture("Letters", logo.transform, Vector2.one * .5f, Vector2.zero, new Vector2(256f, 256f), assets.logo);
-        letters.rectTransform.pivot = Vector2.one * .5f;
-        var press = OutlinedText.Add("Press", canvas, new Vector2(.5f, .06f), Vector2.zero, new Vector2(300f, 14f), Ui.Snow);
+        var logo = Logo.Show();
+        var press = OutlinedText.Add("Press", Ui.Canvas, new Vector2(.5f, .06f), Vector2.zero, new Vector2(300f, 14f), Ui.Snow);
         press.Value = "";
         for (var t = 0f; t < 4f && !Dialogue.AutoAdvance; t += Time.deltaTime)
         {
@@ -245,8 +236,7 @@ public partial class Story
         SfxManager.Instance.PlaySfxWithPitch("seedPickup", .6f, 1.2f);
         for (var t = 1f; t > 0f && !Dialogue.AutoAdvance; t -= Time.deltaTime / .6f)
         {
-            foreach (var layer in new[] {logo, letters}) layer.color = new Color(1f, 1f, 1f, t);
-            shadow.color = new Color(Ui.Ink.r, Ui.Ink.g, Ui.Ink.b, t);
+            logo.Alpha = t;
             press.Alpha = t;
             yield return null;
         }

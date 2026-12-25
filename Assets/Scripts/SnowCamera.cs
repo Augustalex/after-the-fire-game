@@ -18,6 +18,7 @@ public class SnowCamera : MonoBehaviour
     private const float MinPitch = 8f;
     private const float MaxPitch = 68f;
     private const float AutoTurnDelay = 1.4f;
+    private const float HighestView = 74f;
 
     private const string SpeedSetting = "CameraSpeed";
     private const float GlideTime = .8f;
@@ -57,8 +58,17 @@ public class SnowCamera : MonoBehaviour
     private Vector3 _focusSpeed;
     private bool _placed;
 
+    /// How much further down the camera looks than the player has chosen, to see past what is behind it.
+    private float _lift;
+
+    /// How far away it is now. Moves in at once, but out slowly.
+    private float _clear = 9f;
+
     /// How much the picture shakes, from 0 to 1. Dies out by itself.
     private float _shake;
+
+    /// A mountain to look at while the player climbs it: its middle, how far out its paths go, and how high it is.
+    public (Vector3 middle, float reach, float top)? Mountain { get; set; }
 
     public void Shake(float strength) => _shake = Mathf.Max(_shake, Mathf.Clamp01(strength));
 
@@ -83,12 +93,15 @@ public class SnowCamera : MonoBehaviour
         var flat = new Vector3(velocity.x, 0f, velocity.z);
 
         Look(delta);
-        TurnBehind(flat, delta);
+        if (IsClimbing(player)) FaceTheMountain(player, flat, delta);
+        else TurnBehind(flat, delta);
 
-        var target = player + Vector3.up * (.6f + scale * .5f) + Vector3.ClampMagnitude(flat * .22f, 3.5f);
+        var head = player + Vector3.up * (.6f + scale * .5f);
+        var target = head + Vector3.ClampMagnitude(flat * .22f, 3.5f);
         if (!_placed || (target - _focus).sqrMagnitude > 900f)
         {
             _placed = true;
+            _clear = _distance;
             _focus = target;
             _focusSpeed = Vector3.zero;
         }
@@ -101,10 +114,18 @@ public class SnowCamera : MonoBehaviour
         var wanted = 7.5f + scale * 2.2f + flat.magnitude * .16f + Zoom;
         _distance = Mathf.SmoothDamp(_distance, wanted, ref _distanceSpeed, .5f, Mathf.Infinity, delta);
 
-        var rotation = Quaternion.Euler(_pitch, Yaw, 0f);
-        var position = _focus - rotation * Vector3.forward * KeepClear(_focus, rotation);
+        // The place it aims at is a bit ahead of the ball, but never inside a rock.
+        var toFocus = _focus - head;
+        var focus = head + toFocus.normalized * Clear(head, toFocus.normalized, toFocus.magnitude);
+
+        // Looks over what is behind rather than being squeezed up against the ball.
+        _lift = Mathf.Lerp(_lift, LiftNeeded(focus), 1f - Mathf.Exp(-delta * 5f));
+        var rotation = Quaternion.Euler(Mathf.Min(_pitch + _lift, HighestView), Yaw, 0f);
+        var clear = KeepClear(focus, rotation);
+        _clear = Mathf.Min(clear, _clear + 12f * delta);
+        var position = focus - rotation * Vector3.forward * _clear;
         position.y = Mathf.Max(position.y, GroundBelow(position) + .8f);
-        var view = Quaternion.LookRotation(_focus + Vector3.up * .8f - position) * Trembling(delta);
+        var view = Quaternion.LookRotation(focus + Vector3.up * .8f - position) * Trembling(delta);
         if (_glide > 0f)
         {
             _glide = Mathf.Max(0f, _glide - delta / GlideTime);
@@ -163,6 +184,31 @@ public class SnowCamera : MonoBehaviour
         _pitch = Mathf.Clamp(_pitch - look.y * .7f, MinPitch, MaxPitch);
     }
 
+    private bool IsClimbing(Vector3 player) => Mountain is { } m && player.y > 4f && player.y < m.top &&
+                                               new Vector2(player.x - m.middle.x, player.z - m.middle.z).magnitude < m.reach;
+
+    /// Stays on the outside and looks in at the mountain, a bit towards where the player is going, so that the path ahead can
+    /// be seen and no rock comes in between.
+    private void FaceTheMountain(Vector3 player, Vector3 flat, float delta)
+    {
+        const float lean = 48f;
+        if (Time.time - _lastLook < AutoTurnDelay) return;
+        var inwards = Mountain!.Value.middle - player;
+        var wanted = Mathf.Atan2(inwards.x, inwards.z) * Mathf.Rad2Deg;
+        if (flat.magnitude > 2f)
+        {
+            var ahead = Mathf.DeltaAngle(wanted, Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg);
+
+            // Straight out from the mountain there is nothing to see. Look along it instead.
+            if (Mathf.Abs(ahead) > 90f) ahead = Mathf.Sign(ahead) * (180f - Mathf.Abs(ahead));
+            wanted += Mathf.Clamp(ahead, -lean, lean) * Mathf.InverseLerp(2f, 9f, flat.magnitude);
+        }
+
+        var turn = Mathf.DeltaAngle(Yaw, wanted);
+        Yaw = Mathf.Repeat(Yaw + Mathf.Clamp(turn * 1.8f, -100f, 100f) * delta, 360f);
+        _pitch = Mathf.Lerp(_pitch, 24f, delta * .8f);
+    }
+
     private void TurnBehind(Vector3 flat, float delta)
     {
         if (Time.time - _lastLook < AutoTurnDelay || flat.magnitude < 4f) return;
@@ -174,16 +220,33 @@ public class SnowCamera : MonoBehaviour
         _pitch = Mathf.Lerp(_pitch, 27f, delta * .3f);
     }
 
-    /// Distance at which no island or house stands between the camera and the player.
-    private float KeepClear(Vector3 focus, Quaternion rotation)
+    /// The smallest lift that gives the camera most of the distance it wants, or the one that gives it the most.
+    private float LiftNeeded(Vector3 focus)
     {
+        var (best, most) = (0f, 0f);
+        for (var lift = 0f; lift <= 45f && _pitch + lift <= HighestView; lift += 9f)
+        {
+            var clear = KeepClear(focus, Quaternion.Euler(_pitch + lift, Yaw, 0f));
+            if (clear > _distance * .8f) return lift;
+            if (clear > most + .3f) (best, most) = (lift, clear);
+        }
+
+        return best;
+    }
+
+    /// Distance at which no island or house stands between the camera and the player.
+    private float KeepClear(Vector3 focus, Quaternion rotation) => Mathf.Max(2.5f, Clear(focus, rotation * Vector3.back, _distance));
+
+    /// How far the camera could move that way before it hits an island or a house.
+    private static float Clear(Vector3 from, Vector3 way, float distance)
+    {
+        if (distance < .01f) return distance;
         using var query = GameWorld.Entities.CreateEntityQuery(typeof(PhysicsWorldSingleton));
-        if (!query.TryGetSingleton<PhysicsWorldSingleton>(out var physics)) return _distance;
+        if (!query.TryGetSingleton<PhysicsWorldSingleton>(out var physics)) return distance;
         GameWorld.Entities.CompleteAllTrackedJobs();
-        float3 back = rotation * Vector3.back;
-        return physics.SphereCast(focus, .35f, back, _distance, out var hit, Layers.Query(Layers.Island | Layers.Building))
-            ? Mathf.Max(2.5f, hit.Fraction * _distance)
-            : _distance;
+        return physics.SphereCast(from, .35f, way, distance, out var hit, Layers.Query(Layers.Island | Layers.Building))
+            ? hit.Fraction * distance
+            : distance;
     }
 
     private static float GroundBelow(Vector3 position)

@@ -172,6 +172,7 @@ public partial class Story
 
     private IEnumerator SeeTheFires()
     {
+        Cue("danger");
         var home = PlayerPosition;
         Look(home + new Vector3(3f, 7f, -6f), home + new Vector3(-40f, 12f, 40f), new Vector3(-.2f, .5f, .2f), 1.6f);
         yield return Pause(2f);
@@ -185,6 +186,7 @@ public partial class Story
         yield return SeeIsland("Island_3", 28f, 12f);
         yield return Say("Maj: Tiny Hill. And Tuva all alone there. Even Mt. Winter is burning, right up to the top.",
             "Maj: Every island. Every one but ours.");
+        EndCue();
         yield return CutBack();
         yield return TalkOnTheSpot(Cast.Maj,
             "Kotte: We have to help them! Right now!",

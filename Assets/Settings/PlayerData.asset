@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   rollSpeed: 12.5
   sprintSpeed: 18.5
-  buildSpeed: 6
+  buildSpeed: 5.5
   digSpeed: 7.5
   acceleration: 55
   turnAcceleration: 110

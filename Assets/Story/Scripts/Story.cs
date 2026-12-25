@@ -72,6 +72,7 @@ public partial class Story : MonoSingleton<Story>
         Cast.Ture.Body = _islands["Island_4"].npc;
         Cast.Maj.Body = FindObjectsByType<Npc>().First(npc => !npc.islandNpc);
 
+        RememberHomes();
         ReservePlaces();
         Growth.Create(transform, _islands["Island_1"]);
     }
@@ -89,12 +90,14 @@ public partial class Story : MonoSingleton<Story>
         Mood = gameObject.AddComponent<Mood>();
         Mood.Build(FindFirstObjectByType<PlayerBallEffects>(FindObjectsInactive.Include).snowParticles
             .GetComponent<ParticleSystemRenderer>().sharedMaterial);
+        Music = Music.Create(gameObject);
         Ember = EmberSpirit.Create();
         Cast.Ember.Spot = Ember.transform;
 
         // Props are placed on the ground, which has to exist first.
         var landscape = FindFirstObjectByType<ProceduralLandscapeGenerator>();
         while (!landscape.IsReady()) yield return null;
+        FindFirstObjectByType<SnowCamera>().Mountain = (new Vector3(154f, 0f, -130f), 75f, 70.5f);
         FarSnow.Create(transform, landscape.terrainTemplate.GetComponentInChildren<MeshRenderer>().sharedMaterial, landscape.viewDistance);
         Begin(SaveGame.Loaded);
         foreach (var island in _islands.Values) Smoke.RiseFrom(island);
@@ -132,6 +135,7 @@ public partial class Story : MonoSingleton<Story>
         Keep(LaunchSpot, 20f);
         Keep(HomeHearth, 18f);
         foreach (var hearth in Hearths) Keep(hearth, 20f);
+        foreach (var (place, radius) in PlacesForLater) Keep(place, radius);
     }
 
     private void Begin(SaveGame saved)
@@ -184,6 +188,7 @@ public partial class Story : MonoSingleton<Story>
             Why = "I put out the last fire, and the warmth went with it. Now I have to save what I've been chasing.",
             Plan = new[] {FindTheStar, KeepItWarm, CarryItHome, SendItBack}
         });
+        _quests.AddRange(LaterQuests());
         Cast.Wanderer.Chat("Lost? The signs always point the way to the islands.",
             "Hit a green tree with a really big ball. Things fall out.",
             "Roll in your own tracks. Packed snow is faster.",
@@ -207,16 +212,20 @@ public partial class Story : MonoSingleton<Story>
     {
         if (!IsReady || !GameWorld.IsAlive) return;
 
+        ChooseMusic();
         if (!InScene && !HasShows) MoveQuestsOn();
         if (!InScene && HasShows && !Dialogue.IsOpen) StartCoroutine(RunShows());
         else if (!InScene && _lookedAway) EndLook();
         _lookedAway &= InScene;
         ShowOffers();
+        FeelTheWeather();
         Ui.Bars = Mathf.MoveTowards(Ui.Bars, _view ? 1f : 0f, Time.deltaTime * 3.5f);
         if (Ui.NextQuestPressed && !Dialogue.IsOpen && !Journal.IsOpen) ShowNextOrUnfold();
         if (Shown is not {IsVisible: true}) ShowNext();
         Hud.Show(Shown);
 
+        // Somebody who has been moved away didn't walk out of reach.
+        _near.RemoveWhere(npc => !npc || !npc.isActiveAndEnabled || (npc.transform.position - PlayerPosition).magnitude > OutOfReach);
         if (_near.Count > 0 && CanTalk && _offeredIn != Time.frameCount && (_wantsToTalk || Ui.TalkPressed && Time.time - _spokeAt > .5f))
             StartCoroutine(Converse(ChooseSpeaker()));
         if (Time.time > _nextSave) SaveNow();
@@ -229,7 +238,7 @@ public partial class Story : MonoSingleton<Story>
         for (var i = 0; i < _quests.Count; i++)
         {
             var quest = _quests[i];
-            var waited = !quest.IsVisible;
+            var waited = quest.Current is Until;
             if (!quest.Update()) continue;
             moved = true;
             if (!quest.IsVisible) continue;
@@ -288,6 +297,7 @@ public partial class Story : MonoSingleton<Story>
 
     // ---- Talking --------------------------------------------------------------------------------
 
+    private const float OutOfReach = 14f;
     private float _spokeAt = -10f;
     private bool CanTalk => !InScene && !HasShows && !Dialogue.IsOpen && GameWorld.GetPlayer<Player>().Mode == PlayerMode.Walking;
 
@@ -365,11 +375,13 @@ public partial class Story : MonoSingleton<Story>
         Dive,
         Throw,
         BigBall,
-        GiantBall
+        GiantBall,
+        Kite
     }
 
     public bool CanDive => _skills.Contains(Skill.Dive);
     public bool CanThrow => _skills.Contains(Skill.Throw);
+    public bool CanFly => _skills.Contains(Skill.Kite);
 
     private void Teach(Skill skill)
     {
@@ -380,6 +392,7 @@ public partial class Story : MonoSingleton<Story>
         settings.CanThrow |= skill == Skill.Throw;
         if (skill == Skill.BigBall) settings.MaxScale = math.max(settings.MaxScale, 2.8f);
         if (skill == Skill.GiantBall) settings.MaxScale = math.max(settings.MaxScale, 3.4f);
+        if (skill == Skill.Kite && isNew) GetTheKite(ref settings);
         if (Restoring || !isNew) return;
 
         SfxManager.Instance.PlaySfx("success", .4f);
@@ -387,6 +400,7 @@ public partial class Story : MonoSingleton<Story>
         {
             Skill.Dive => "You can dive!\nJump, then press {use} in the air",
             Skill.Throw => "You can throw snow!\nPress {throw} while you roll",
+            Skill.Kite => "You can fly!\nHold {jump} in the air. Snow is heavy",
             Skill.BigBall => "Bigger ball!\nYou can carry more snow now",
             _ => "Giant ball!\nYou can carry even more snow now"
         });

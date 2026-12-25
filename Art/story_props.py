@@ -10,7 +10,8 @@ OUT = os.path.abspath('Assets/Story/Models')
 COLOURS = dict(Wood=(.36, .22, .13), WoodLight=(.62, .43, .26), Red=(.66, .13, .16), Blue=(.16, .25, .48),
                Cream=(.93, .85, .68), Stone=(.42, .42, .47), StoneLight=(.6, .6, .64), Dark=(.1, .09, .12),
                Gold=(.93, .66, .2), Glow=(1, .5, .12), GlowCore=(1, .86, .45), Snow=(.86, .92, 1),
-               Orange=(.95, .45, .12), Green=(.24, .47, .3), Ice=(.6, .83, .95))
+               Orange=(.95, .45, .12), Green=(.24, .47, .3), Ice=(.6, .83, .95), Violet=(.45, .22, .66),
+               Lilac=(.72, .5, .9), Birch=(.88, .78, .6))
 random.seed(4)
 
 
@@ -333,6 +334,21 @@ def observatory():
     return m
 
 
+def ledge():
+    """Planks somebody has wedged into the rock where the path is broken. The rock is towards +Y."""
+    m = Model('Ledge')
+    for i in range(6):
+        x = -1 + i * .4
+        m.box(('WoodLight', 'Wood')[i % 2], (.37, 2.15 + random.uniform(-.12, .12), .12), (x, random.uniform(-.06, .06), -.06),
+              (0, 0, random.uniform(-.03, .03)))
+    for x in (-.85, .85):
+        m.rod('Wood', (x, -.85, -.2), (x, 1.6, -.2), .1)
+        m.rod('Wood', (x, -.75, -.2), (x, 1.3, -1.9), .09)
+    m.rod('Wood', (1.12, .6, -.35), (1.12, .6, 1.7), .06)
+    m.box('Red', (.05, .75, .42), (1.12, .22, 1.45), (.12, 0, 0))
+    return m
+
+
 def garland():
     m = Model('Garland')
     for x in (-3, 3):
@@ -460,12 +476,158 @@ def lid_tree():
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 os.makedirs(OUT, exist_ok=True)
+def giant_pine():
+    """The light pine: older than the islands, and lonely."""
+    dice = random.Random(21)
+    m = Model('GiantPine')
+    m.cone('Birch', 1.35, 1.0, 5, (0, 0, -1), sides=9, jitter=.06)
+    m.cone('Birch', 1.0, .55, 13, (0, 0, 4), sides=8)
+    m.cone('WoodLight', 1.12, 1.06, .3, (0, 0, 2.6), sides=9)
+    for a in range(5):
+        a = a * math.tau / 5 + .3
+        m.rod('Birch', (math.cos(a) * .9, math.sin(a) * .9, .9), (math.cos(a) * 2.3, math.sin(a) * 2.3, -.5), .42, 5, .16)
+    for i in range(7):
+        z, r = 8 + i * 2.35, 5.2 - i * .66
+        m.cone('Gold' if i % 3 == 2 else 'Green', r, r * .24, 3.1, (dice.uniform(-.2, .2), dice.uniform(-.2, .2), z),
+               (dice.uniform(-.05, .05), dice.uniform(-.05, .05), dice.uniform(0, 3)), 9)
+    m.cone('Green', .9, 0, 2.6, (0, 0, 24), sides=7)
+    return m
+
+
+def giant_stump():
+    m = Model('GiantStump')
+    m.cone('Birch', 1.35, 1.12, 2.1, (0, 0, -1), sides=9)
+    for i in range(9):
+        a = i * math.tau / 9
+        m.cone('Cream', .3, 0, .35 + .25 * (i % 3), (math.cos(a) * .8, math.sin(a) * .8, 1.05), sides=4)
+    m.cone('Cream', 1.05, 1.0, .1, (0, 0, 1.05), sides=9)
+    for a in range(5):
+        a = a * math.tau / 5 + .3
+        m.rod('Birch', (math.cos(a) * .9, math.sin(a) * .9, .9), (math.cos(a) * 2.3, math.sin(a) * 2.3, -.5), .42, 5, .16)
+    return m
+
+
+def light_log():
+    m = Model('LightLog')
+    m.rod('Birch', (-1.1, 0, 0), (1.1, 0, 0), .42, 8)
+    for x in (-1.12, 1.12):
+        m.rod('Cream', (x, 0, 0), (x * 1.01, 0, 0), .33, 8)
+    m.rod('Birch', (.2, 0, .2), (.45, .1, .75), .12, 5)
+    return m
+
+
+def trail_flag():
+    m = Model('TrailFlag')
+    m.rod('WoodLight', (0, 0, -1), (.12, 0, 4.4), .1, 5)
+    for i, colour in enumerate(('Red', 'Cream', 'Red', 'Cream')):
+        x = .14 + i * .42
+        m.box(colour, (.43, .05, .95 - i * .17), (x + .21, math.sin(i * 1.4) * .09, 3.82), (0, .06, 0))
+    m.ball('Gold', .16, (.12, 0, 4.45))
+    m.cone('Snow', .7, .15, .4, (0, 0, -.15), sides=7)
+    return m
+
+
+def violet_cone():
+    m = Model('VioletCone')
+    m.cone('Wood', .3, .12, .95, sides=7)
+    for i in range(6):
+        for k in range(6):
+            a, r, z = k * math.tau / 6 + i * .52, .4 - i * .055, .06 + i * .15
+            m.cone('Violet' if (i + k) % 2 else 'Lilac', .15, 0, .26, (math.cos(a) * r * .75, math.sin(a) * r * .75, z), (0, 1.0, a), 4)
+    m.cone('Lilac', .12, 0, .25, (0, 0, .92), sides=5)
+    return m
+
+
+def violet_tree():
+    """Blooms all over, like a cloud on a crooked stem."""
+    dice = random.Random(8)
+    m = Model('VioletTree')
+    m.rod('Wood', (0, 0, -.8), (.5, .1, 3), .75, 8, .5)
+    m.rod('Wood', (.5, .1, 2.9), (-.1, 0, 6.2), .5, 7, .34)
+    crowns = [(-.1, 0, 8.4, 2.7)]
+    for i in range(6):
+        a = i * math.tau / 6 + .4
+        end = Vector((math.cos(a) * 3.3, math.sin(a) * 3.3, 6.1 + (i % 3) * .75))
+        m.rod('Wood', (0, 0, 4.6 + (i % 2) * .6), end, .25, 5, .12)
+        crowns.append((*end, 1.75 + dice.uniform(0, .5)))
+    for x, y, z, r in crowns:
+        m.ball('Violet', r, (x, y, z), 2, .72, .07)
+        for _ in range(int(r * 7)):
+            a, up = dice.uniform(0, math.tau), dice.uniform(-.25, .95)
+            flat = math.sqrt(max(0, 1 - up * up))
+            m.ball('Lilac', dice.uniform(.24, .42), (x + math.cos(a) * flat * r * .95, y + math.sin(a) * flat * r * .95, z + up * r * .7), 1, .7)
+    return m
+
+
+def trophy():
+    m = Model('Trophy')
+    m.cone('Wood', .5, .42, .35, sides=8)
+    m.cone('Gold', .16, .1, .45, (0, 0, .35), sides=7)
+    m.cone('Gold', .2, .55, .75, (0, 0, .75), sides=8)
+    m.cone('Dark', .44, .44, .02, (0, 0, 1.49), sides=8)
+    for s in (-1, 1):
+        m.rod('Gold', (s * .42, 0, 1.35), (s * .78, 0, 1.25), .055)
+        m.rod('Gold', (s * .78, 0, 1.25), (s * .66, 0, .95), .055)
+        m.rod('Gold', (s * .66, 0, .95), (s * .3, 0, .9), .055)
+    star(m, 'Red', .2, .1, (0, -.45, 1.12), depth=.07)
+    return m
+
+
+def kite_frame():
+    m = Model('KiteFrame')
+    m.rod('Birch', (0, 0, -1.5), (0, 0, 1.2), .06)
+    m.rod('Birch', (-1.15, 0, .35), (1.15, 0, .35), .06)
+    corners = [(0, 0, 1.2), (1.15, 0, .35), (0, 0, -1.5), (-1.15, 0, .35)]
+    for i in range(4):
+        m.rod('WoodLight', corners[i], corners[(i + 1) % 4], .035, 4)
+    return m
+
+
+def kite():
+    """A diamond of four cloths, with a sun on it."""
+    m = Model('Kite')
+    top, right, bottom, left = Vector((0, .1, 1.2)), Vector((1.15, .22, .35)), Vector((0, .1, -1.5)), Vector((-1.15, .22, .35))
+    middle = Vector((0, -.06, .35))
+    for a, b, colour in ((top, right, 'Violet'), (right, bottom, 'Red'), (bottom, left, 'Violet'), (left, top, 'Red')):
+        back = Vector((0, .04, 0))
+        for shift, flip in ((Vector(), False), (back, True)):
+            v = [m.bm.verts.new(p + shift) for p in (a, b, middle)]
+            m.bm.faces.new(v[::-1] if flip else v).material_index = m.slot(colour)
+    m.rod('Birch', (0, .07, -1.5), (0, .07, 1.2), .05)
+    m.rod('Birch', (-1.15, .24, .35), (1.15, .24, .35), .05)
+    m.cone('Gold', .34, .3, .06, (0, -.03, .35), (math.pi / 2, 0, 0), 9)
+    for i in range(8):
+        a = i * math.tau / 8
+        m.box('Gold', (.07, .04, .2), (math.sin(a) * .52, -.02, .35 + math.cos(a) * .52), (0, a, 0))
+    return m
+
+
+def star_piece():
+    m = Model('StarPiece')
+    star(m, 'GlowCore', .5, .25, (0, 0, 0), depth=.24)
+    star(m, 'Glow', .3, .15, (0, -.1, 0), depth=.2)
+    return m
+
+
+def finish():
+    m = Model('Finish')
+    for x in (-4.6, 4.6):
+        m.rod('WoodLight', (x, 0, -2.5), (x, 0, 5), .17)
+        m.ball('Gold', .3, (x, 0, 5.1))
+    for i in range(16):
+        for k in range(2):
+            m.box('Cream' if (i + k) % 2 else 'Dark', (.56, .08, .56), (-4.2 + i * .56, 0, 4.4 - k * .56))
+    return m
+
+
 models = [m if isinstance(m, bpy.types.Object) else m.save() for m in (
     f() for f in (hearth, flame, ember, toolbox, ladle, lambda: rocket('Rocket', False),
                   lambda: rocket('BurntRocket', True), lens, gate, windmill, snowman, easel, sculpture, workbench, woodpile,
                   house, observatory, garland, target, ring, dot, letter, flower, sign, sled, pot_lid, lid_tree, beetle,
                   lambda: blossom('BlossomRed', 'Red', 'Gold', 5, 1), lambda: blossom('BlossomGold', 'Gold', 'Orange', 6, 2),
-                  lambda: blossom('BlossomCream', 'Cream', 'Gold', 6, 3)))]
+                  lambda: blossom('BlossomCream', 'Cream', 'Gold', 6, 3), ledge,
+                  giant_pine, giant_stump, light_log, trail_flag, violet_cone, violet_tree,
+                  lambda: blossom('VioletBlossom', 'Lilac', 'Gold', 5, 4), trophy, kite_frame, kite, star_piece, finish))]
 
 # Lay everything out for the .blend file and a picture of it.
 for i, thing in enumerate(o for o in bpy.context.collection.objects):

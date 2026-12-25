@@ -310,15 +310,16 @@ namespace AfterTheFire
             field.Disturb(min, max);
         }
 
-        /// Lays a ramp that rises under the front of the ball. Uses at most `budget` and returns what was used. `share` tells how much
-        /// of the ramp that was enough for.
+        /// Lays a piece of ramp under and just ahead of the ball. `height` is how high it is in the middle of the ball. It is as
+        /// wide for a small ball as for a big one, so there is always room to roll up it. Uses at most `budget` and returns
+        /// what was used. `share` tells how much of the ramp that was enough for.
         public static float Ramp(ref SnowField field, float2 center, float height, float2 direction, float radius,
             float slope, float budget, out float share)
         {
-            const float sideSlope = 2.2f;
-            var halfWidth = math.max(.45f, radius * .7f);
-            var ahead = math.max(.5f, radius);
-            var behind = radius * .5f;
+            const float sideSlope = 2.4f;
+            var halfWidth = math.max(.95f, radius);
+            var ahead = radius + .5f;
+            var behind = radius;
             var reach = math.max(ahead, halfWidth) + 2f;
             var min = (int2) math.ceil((center - reach) / SnowField.Spacing);
             var max = (int2) math.floor((center + reach) / SnowField.Spacing);
@@ -329,7 +330,7 @@ namespace AfterTheFire
                 var along = math.dot(offset, direction);
                 if (along < -behind) return 0f;
                 var across = math.abs(offset.x * direction.y - offset.y * direction.x);
-                var target = height + slope * math.clamp(along, 0f, ahead) -
+                var target = height + slope * math.min(along, ahead) -
                              sideSlope * (math.max(0f, across - halfWidth) + math.max(0f, along - ahead));
                 return math.max(0f, target - snow.Height[SnowField.Index(x, z)]);
             }
@@ -351,10 +352,9 @@ namespace AfterTheFire
             return needed * share;
         }
 
-        /// Is there higher snow nearly all around?
-        public static bool IsInHole(in SnowField field, float2 center, float radius)
+        /// Is the snow nearly all around at least so much higher?
+        public static bool IsInHole(in SnowField field, float2 center, float radius, float deep)
         {
-            const float deep = .12f;
             var ground = field.HeightAt(center) + deep;
             var walls = 0;
             for (var i = 0; i < 8; i++)

@@ -28,6 +28,15 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
         Foot = new float2(-128f, 128f), Top = new float2(-102.5f, 131.5f), Height = 5.6f, Width = 7f
     };
 
+    /// Far out in the south there is nothing but snow and wind.
+    private static readonly SnowDrift[] Dunes =
+    {
+        new() {Foot = new float2(-104f, -196f), Top = new float2(-78f, -216f), Height = 6.5f, Width = 24f},
+        new() {Foot = new float2(-14f, -214f), Top = new float2(-38f, -240f), Height = 9f, Width = 27f},
+        new() {Foot = new float2(-118f, -262f), Top = new float2(-92f, -280f), Height = 8f, Width = 26f},
+        new() {Foot = new float2(-22f, -292f), Top = new float2(-52f, -300f), Height = 7f, Width = 24f}
+    };
+
     public GenerationData generationData;
     public GameObject wildNpcTemplate;
     public GameObject waySignTemplate;
@@ -93,7 +102,7 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
     }
 
     /// The ball bumps into this from now on. The collider stays where it is, so it only suits things that don't move.
-    public void MakeSolid(UnityEngine.Collider source) => _converter.ConvertCollider(source);
+    public Entity MakeSolid(UnityEngine.Collider source) => _converter.ConvertCollider(source);
 
     // ---- Settings -------------------------------------------------------------------------------
 
@@ -108,6 +117,12 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
             PerlinNoiseOffset = generationData.perlinNoiseOffset
         };
         _snow.Drifts.Add(GalleryDrift);
+        foreach (var dune in Dunes)
+        {
+            var soft = dune;
+            soft.IsDune = true;
+            _snow.Drifts.Add(soft);
+        }
         AddSingleton(_snow);
 
         var step = PhysicsStep.Default;
@@ -198,7 +213,6 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
     {
         var forest = tinyIslandTemplate.GetComponent<WildForrestGenerator>();
         var ice = _converter.Convert(iceTemplate, SurfaceKind.Ice, true);
-        _entities.AddComponentData(ice, new IceCrackLevel());
 
         var world = AddSingleton(new WorldSettings
         {

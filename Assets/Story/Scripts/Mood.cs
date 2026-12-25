@@ -14,7 +14,9 @@ public class Mood : MonoBehaviour
         Spring,
         Night,
         /// The night it all began. The haze hides the islands.
-        Midnight
+        Midnight,
+        /// Far out in the snow desert the wind never rests.
+        Desert
     }
 
     private struct Look
@@ -65,6 +67,11 @@ public class Mood : MonoBehaviour
         {
             Fog = new Color(.13f, .13f, .3f), Density = .03f, Light = new Color(.62f, .68f, 1f), Intensity = .42f,
             Ambient = new Color(.34f, .34f, .56f), Stars = 1f
+        },
+        Kind.Desert => new Look
+        {
+            Fog = new Color(1f, .93f, .82f), Density = .021f, Light = new Color(1f, .93f, .78f), Intensity = .72f,
+            Ambient = new Color(.42f, .4f, .42f), Snowfall = .55f
         },
         _ => new Look
         {
