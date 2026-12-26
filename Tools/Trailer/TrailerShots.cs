@@ -112,7 +112,7 @@ public class TrailerShots
         ["race"] = (With(Spring, "race", 2), Race), ["pine"] = (With(Spring, "pine", 4), GiantPine),
         ["violet"] = (Spring, Violet), ["kite"] = (Everything, KiteFlight),
         ["frost"] = (World("gggg", Story1[..7]), Frost), ["carry"] = (World("gggg", Story1[..7]), Carry),
-        ["boing"] = (Spring, Boing), ["redlight"] = (Spring, RedLight), ["hmph"] = (Morning, BoSaysHmph),
+        ["swerve"] = (Spring, Swerve), ["loops"] = (Spring, Loops), ["redlight"] = (Spring, RedLight), ["hmph"] = (Morning, BoSaysHmph),
         ["targets"] = (Hill(7), Targets), ["hoop"] = (Hill(9), Hoop), ["cannonball"] = (Hill(11), Cannonball),
         ["chase"] = (With(Spring, "race", 2), Chase), ["leapoff"] = (Everything, LeapOff), ["shy"] = (World("gggg", Story1[..7]), Shy)
     };
@@ -562,27 +562,33 @@ public class TrailerShots
 
     private static void Dive() => Pilot.Change((ref PlayerInput input) => input.SwitchModePressed = true);
 
-    /// Jump, dive, and use the force of it for a much higher jump.
-    private static IEnumerator Boing()
+    /// From side to side through fresh snow.
+    private static IEnumerator Swerve()
     {
-        Story.FilmTeach(0);
         Pilot.Pitch = 15f;
-        yield return Ride(1.4f, V(-20f, 0f), V(-34f, 26f), V(-54f, 62f), V(-64f, 88f), V(-78f, 101f), V(-93f, 104f), V(-116f, 101f), V(-140f, 112f), V(-170f, 128f));
-        yield return Until(() => Pilot.Along > 24f);
-        Film.Roll("boing");
-        yield return Seconds(.4f);
-        Pilot.Jump(.4f);
+        var way = (V(-60f, 80f) - V(-24f, 6f)).normalized;
+        var side = new Vector2(way.y, -way.x);
+        yield return Ride(.55f, Enumerable.Range(0, 48).Select(i => V(-24f, 6f) + way * (i * 2f) + side * (3.2f * Mathf.Sin(i * .42f))).ToArray());
+        yield return Until(() => Pilot.Along > 3f);
+        Film.Roll("swerve");
+        yield return Seconds(7f);
+    }
 
-        // It lands on every other beat of the music.
-        foreach (var wait in new[] {.42f, 1f, .9f, .9f})
-        {
-            yield return Seconds(wait);
-            Dive();
-            yield return Until(() => JustSlammed, 2f);
-            Pilot.Jump(.6f);
-        }
-
-        yield return Seconds(3f);
+    /// Round and round, just because the snow is there.
+    private static IEnumerator Loops()
+    {
+        var middle = V(-58f, 70f);
+        var ground = Ground(middle.x, middle.y);
+        var away = new Vector3(-.62f, 0f, .78f);
+        Eye.Still(ground - away * 10f + Vector3.up * 3.4f, ground + away * 2f + Vector3.up * 1.1f);
+        yield return Ball(middle.x + 9f, middle.y + 7f, .55f);
+        Pilot.Steers = false;
+        Pilot.Sprint = false;
+        yield return Seconds(2f);
+        Pilot.Go(new[] {V(middle.x + 9f, middle.y + 7f)}.Concat(Enumerable.Range(0, 60).Select(i =>
+            middle + new Vector2(Mathf.Cos(.66f + i * .3f), Mathf.Sin(.66f + i * .3f)) * Mathf.Max(1.6f, 5f - i * .09f))).ToArray());
+        Film.Roll("loops");
+        yield return Seconds(9f);
     }
 
     /// What Tuva saw: it fell out of the sky, it bounced, and everything it touched caught fire.

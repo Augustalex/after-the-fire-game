@@ -12,7 +12,7 @@ Who started the fire and how it ends is left for the players.
 
 ```sh
 Tools/Trailer/film.sh /tmp/atf /tmp/takes open night answers morning burning roll fire1 fire2 leap climb bo mill bridge plant \
-    green1 green2 race pine violet kite frost carry boing redlight hmph targets hoop cannonball chase leapoff shy
+    green1 green2 race pine violet kite frost carry loops swerve redlight hmph targets hoop cannonball chase leapoff shy
 python3 Tools/Trailer/cut.py play /tmp/takes trailer.mp4           # 1920 x 1080, 60 frames a second
 python3 Tools/Trailer/cut.py play /tmp/takes quick.mp4 360 20 veryfast
 ```
@@ -38,5 +38,5 @@ Needs ffmpeg, and Python with numpy, scipy and pillow. One shot takes 10 to 30 s
 ## Credits
 
 Music: "Dawning Tale" by Sei Mutsuki (PeriTune), CC BY 4.0, which is the game's own finale, and Jonas Sandstedt's tune from the
-game. Each trailer names its own at the end.
+game. The first trailer names its music at the end, as the licence asks.
 All sounds are the game's own, see `CREDITS.md`.

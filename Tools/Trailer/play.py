@@ -9,7 +9,7 @@ def bar(n): return 0 if n == 0 else 0.0425 + 2.35288 * n
 # Bar where it begins, take, and second in the take. What lands, lands on a beat.
 SHOTS = [
     # What a day is like, and what went wrong.
-    (0, "boing", 0.36), (2, "night", 2.1), (3, "answers", 0.6), (4, "redlight", 0.0), (5, "morning", 1.0),
+    (0, "loops", 0.42), (1, "swerve", 1.4), (2, "night", 2.1), (3, "answers", 0.6), (4, "redlight", 0.0), (5, "morning", 1.0),
     # Snow against fire. The break is Bo's.
     (6, "roll", 2.3), (7, "fire1", 1.11), (8, "climb", 0.9), (9, "fire2", 1.6), (10, "leap", 1.53), (11, "hmph", 1.1),
     # Building it up again. The break is a long way down.
@@ -23,8 +23,8 @@ TOTAL = bar(30)
 
 WORDS = []
 LOGO = bar(27)
-LOGO_HEIGHT = 6
-SIGNS = [(1.18, "522.games", 84, 20), (2.35, "Music by Jonas Sandstedt", 106, 10)]
+LOGO_HEIGHT = 18
+SIGNS = []
 DUSK = 0.2
 
 MUSIC = "Sfx and Music/Duality Music Färd.wav"
