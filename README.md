@@ -3,7 +3,9 @@
 
 Made during Global Game Jam 2022 with the theme: Duality.
 
-You can play it here: https://augustalex.itch.io/after-the-fire
+You can get it for Mac and Windows here: https://www.522.games/games/after-the-fire
+
+The first version, from 2022, is still on itch: https://augustalex.itch.io/after-the-fire (tag `itch-2022`).
 
 ## Credits:
 Johan  - Game Artist:  https://johanhandin.com/
