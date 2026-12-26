@@ -111,8 +111,14 @@ public class TrailerShots
         ["green2"] = (World("ggag", Story1), GreenHill),
         ["race"] = (With(Spring, "race", 2), Race), ["pine"] = (With(Spring, "pine", 4), GiantPine),
         ["violet"] = (Spring, Violet), ["kite"] = (Everything, KiteFlight),
-        ["frost"] = (World("gggg", Story1[..7]), Frost), ["carry"] = (World("gggg", Story1[..7]), Carry)
+        ["frost"] = (World("gggg", Story1[..7]), Frost), ["carry"] = (World("gggg", Story1[..7]), Carry),
+        ["boing"] = (Spring, Boing), ["redlight"] = (Spring, RedLight), ["hmph"] = (Morning, BoSaysHmph),
+        ["targets"] = (Hill(7), Targets), ["hoop"] = (Hill(9), Hoop), ["cannonball"] = (Hill(11), Cannonball),
+        ["chase"] = (With(Spring, "race", 2), Chase), ["leapoff"] = (Everything, LeapOff), ["shy"] = (World("gggg", Story1[..7]), Shy)
     };
+
+    /// In the middle of what Tuva asks for.
+    private static SaveGame Hill(int finished) => With(World("ggag", "home", "carpenter", "gallery", "twins"), "hill", finished);
 
     private static SaveGame Everything => World("gggg", Story1.Concat(new[] {"afterwards", "pine", "violet", "race", "stars", "kite"}).ToArray());
 
@@ -323,7 +329,10 @@ public class TrailerShots
 
     // The neighbours.
 
-    private static IEnumerator BoComesOut()
+    private static IEnumerator BoComesOut() => BoSays("bo", "Hmph. You put it out.", 1.2f);
+    private static IEnumerator BoSaysHmph() => BoSays("hmph", "Hmph.", .75f);
+
+    private static IEnumerator BoSays(string name, string words, float wait)
     {
         var bo = Cast.Bo.Body.transform.position;
         Cast.Bo.Body.Face(bo + new Vector3(1f, 0f, -.6f));
@@ -335,11 +344,11 @@ public class TrailerShots
         Film.Instance.ShowUi();
         Eye.Still(middle + new Vector3(2.6f, 1.2f, 4.4f), middle + Vector3.up * .5f, new Vector3(-.06f, .02f, 0f));
         yield return Seconds(1f);
-        Film.Roll("bo", true);
+        Film.Roll(name, true);
         yield return Seconds(1f);
         Cast.Bo.Body.ComeOut();
-        yield return Seconds(1.2f);
-        Story.StartCoroutine(Story.Dialogue.Say("Bo: Hmph. You put it out."));
+        yield return Seconds(wait);
+        Story.StartCoroutine(Story.Dialogue.Say("Bo: " + words));
         yield return Seconds(4f);
     }
 
@@ -545,5 +554,237 @@ public class TrailerShots
         Pilot.Push = .4f;
         Eye.Still(Camera.main.transform.position, Camera.main.transform.position + Camera.main.transform.forward * 10f, Vector3.up * .15f);
         yield return Seconds(12f);
+    }
+
+    // ---- More play ------------------------------------------------------------------------------
+
+    private static bool JustSlammed => GameWorld.GetPlayer<Ball>().SlammedAt > 0d;
+
+    private static void Dive() => Pilot.Change((ref PlayerInput input) => input.SwitchModePressed = true);
+
+    /// Jump, dive, and use the force of it for a much higher jump.
+    private static IEnumerator Boing()
+    {
+        Story.FilmTeach(0);
+        Pilot.Pitch = 15f;
+        yield return Ride(1.4f, V(-20f, 0f), V(-34f, 26f), V(-54f, 62f), V(-64f, 88f), V(-78f, 101f), V(-93f, 104f), V(-116f, 101f), V(-140f, 112f), V(-170f, 128f));
+        yield return Until(() => Pilot.Along > 24f);
+        Film.Roll("boing");
+        yield return Seconds(.4f);
+        Pilot.Jump(.4f);
+
+        // It lands on every other beat of the music.
+        foreach (var wait in new[] {.42f, 1f, .9f, .9f})
+        {
+            yield return Seconds(wait);
+            Dive();
+            yield return Until(() => JustSlammed, 2f);
+            Pilot.Jump(.6f);
+        }
+
+        yield return Seconds(3f);
+    }
+
+    /// What Tuva saw: it fell out of the sky, it bounced, and everything it touched caught fire.
+    private static IEnumerator RedLight()
+    {
+        Story.Mood.Set(Mood.Kind.Midnight, 0f);
+        var middle = Ground(52f, 88f);
+        yield return Ball(20f, 60f, .5f);
+        yield return Story.FilmLoad(middle);
+        var tuva = Ground(49.5f, 70f);
+        Story.FilmPlace(Cast.Tuva, tuva, tuva + new Vector3(-6f, 0f, 8f));
+        Eye.Still(tuva + new Vector3(3.1f, 1.9f, -6.5f), tuva + new Vector3(3.4f, 4.2f, 8f), new Vector3(.03f, 0f, 0f));
+        yield return Seconds(3f);
+        var spark = new GameObject("Red light").transform;
+        var glow = spark.gameObject.AddComponent<Light>();
+        (glow.color, glow.range, glow.intensity) = (new Color(1f, .35f, .2f), 16f, 9f);
+        var spots = new[] {-15f, -9f, -1.5f, 6f, 14f, 24f}.Select((x, i) => Ground(middle.x + x, middle.z - 2f + i % 2 * 2f)).ToArray();
+        spark.position = spots[0] + new Vector3(-8f, 26f, 6f);
+        Firework.Trail(spark);
+        Film.Roll("redlight");
+
+        // It lands on every beat of the music.
+        const float beat = .5882f;
+        var from = spark.position;
+        for (var i = 1; i < spots.Length; i++)
+        {
+            var height = i == 1 ? 0f : 9.5f - i * .7f;
+            for (var t = 0f; t < 1f; t += Time.deltaTime / beat)
+            {
+                spark.position = Vector3.Lerp(from, spots[i], t) + Vector3.up * (height * 4f * t * (1f - t));
+                Cast.Tuva.Body.Face(spark.position);
+                yield return null;
+            }
+
+            from = spots[i];
+            Firework.Sparkle(from + Vector3.up * .5f, i, 26, 2.2f);
+            Story.AddFlame(from + Vector3.up * 1f, 3.2f);
+            Sounds.Play("ignite", .5f, 1f + i * .1f);
+        }
+
+        UnityEngine.Object.Destroy(spark.gameObject);
+        yield return Seconds(2f);
+    }
+
+    private static void ThrowTo(Vector3 target)
+    {
+        var aim = target - (Vector3) Position;
+        Pilot.Change((ref PlayerInput input) => (input.Move, input.UsePressed) = (math.normalize(new float2(aim.x, aim.z)) * .15f, true));
+    }
+
+    private static IEnumerator Targets()
+    {
+        Story.InScene = false;
+        var step = (HitTargets) Quest("hill").Current;
+        Pilot.Pitch = 13f;
+        yield return Ride(2f, V(60f, 48f), V(60f, 62f), V(54f, 80f), V(56f, 94f), V(66f, 108f), V(72f, 124f), V(76f, 150f));
+        var next = 0;
+        yield return Until(() => Pilot.Along > 5f);
+        Film.Roll("targets");
+        for (var end = Time.time + 7f; Time.time < end;)
+        {
+            var to = next < 4 ? step.Targets[next] - (Vector3) Position : Vector3.one * 99f;
+            if (new Vector2(to.x, to.z).magnitude < 15.5f)
+            {
+                ThrowTo(step.Targets[next++]);
+                yield return Seconds(.25f);
+            }
+
+            yield return null;
+        }
+    }
+
+    /// Two big balls of snow become a ramp first.
+    private static IEnumerator Hoop()
+    {
+        Story.InScene = false;
+        var hoop = ((JumpThrough) Quest("hill").Current).Hoop;
+        for (var load = 0; load < 4; load++)
+        {
+            yield return Ball(hoop.x, hoop.z - 7f - load % 3 * 1.5f, 2.6f);
+            Pilot.Change((ref PlayerInput input) => input.Release = 1f);
+            yield return Seconds(2.6f);
+            Pilot.Change((ref PlayerInput input) => input = default);
+        }
+
+        for (var i = 0; i < 4 && Quest("hill").Current is JumpThrough; i++)
+        {
+            Pilot.Pitch = 9f;
+            yield return Ride(1.6f, V(hoop.x, hoop.z - 40f), V(hoop.x, hoop.z - 8f), V(hoop.x, hoop.z + 40f));
+            Pilot.JumpAt(32f - i * 1.5f, .7f);
+            yield return Until(() => Pilot.Along > 10f);
+            Film.Roll("hoop");
+            yield return Seconds(4f);
+        }
+    }
+
+    private static IEnumerator Cannonball()
+    {
+        Story.InScene = false;
+        var spot = ((DigUp) Quest("hill").Current).Spot;
+        Story.FilmTeach(0);
+        yield return Ball(spot.x - 7f, spot.z, 1.5f);
+        Pilot.Steers = false;
+        Eye.Follow(_ => (spot + new Vector3(-2.5f, 2.6f, -13f), new Vector3(spot.x - 2f, Mathf.Max(spot.y + 2f, Pilot.Position.y * .6f + spot.y * .4f + 1f), spot.z)));
+        yield return Seconds(1f);
+        Film.Roll("cannonball");
+        Pilot.Jump(.5f);
+        yield return Seconds(.45f);
+        Dive();
+        yield return Until(() => JustSlammed, 2f);
+        Pilot.Jump(.9f);
+        Pilot.Go(V(spot.x - 7f, spot.z), V(spot.x + 9f, spot.z));
+        yield return Until(() => Pilot.Position.x > spot.x - .5f, 1.4f);
+        Dive();
+        Pilot.Stop();
+        Pilot.Change((ref PlayerInput input) => input.Move = default);
+        yield return Seconds(4f);
+    }
+
+    /// The others, right behind.
+    private static IEnumerator Chase()
+    {
+        Story.InScene = false;
+        var race = (BigRace) Quest("race").Current;
+        yield return Ball(race.Start.x + 4f, race.Start.z, .8f);
+        yield return Seconds(.5f);
+        yield return PressUse();
+        yield return Until(() => race.IsOn, 8f);
+        Pilot.Toward(() => race.Ahead);
+        Pilot.Steers = false;
+        Pilot.Push = .82f;
+        yield return Seconds(1f);
+        var way = Pilot.Velocity.normalized;
+        Eye.Follow(_ =>
+        {
+            way = Vector3.Slerp(way, Vector3.ProjectOnPlane(Pilot.Velocity, Vector3.up).normalized, Time.deltaTime * 3f);
+            var place = Pilot.Position;
+            return (place + way * 7f + Vector3.Cross(Vector3.up, way) * 3.5f + Vector3.up * 3.4f, place - way * 3.5f + Vector3.up * .4f);
+        });
+        yield return Seconds(1f);
+        Film.Roll("chase");
+        yield return Seconds(12f);
+    }
+
+    /// Straight over the edge of Mt. Winter.
+    private static IEnumerator LeapOff()
+    {
+        Story.FilmTeach(4);
+        yield return BallOn(new Vector3(158.5f, 73.5f, -127f), .8f);
+        Story.Mood.Haze = .6f;
+        Pilot.Go(V(158.5f, -127f), V(150f, -126f), V(138f, -119f), V(120f, -110f), V(84f, -86f), V(50f, -54f), V(20f, -30f));
+        Pilot.Aim(-80f, 17f);
+        Film.Roll("leapoff");
+        yield return Until(() => Pilot.Position.x < 146f, 4f);
+        Pilot.Jump(20f);
+        yield return Seconds(6f);
+    }
+
+    /// The little light runs off when somebody comes rolling. When nobody does, it comes back by itself.
+    private static IEnumerator Shy()
+    {
+        Story.Mood.Set(Mood.Kind.Frost, 0f);
+        var spot = Story.NaturalGround(196f, -30f);
+        yield return Ball(spot.x + 11f, spot.z, .6f);
+        Pilot.Steers = false;
+        Pilot.Sprint = false;
+        var star = Story.Ember;
+        star.Appear(spot + new Vector3(-.6f, .8f, 0f));
+        var up = 2.7f;
+        Eye.Follow(_ => (spot + new Vector3(.6f, 2.6f, -7.4f), spot + new Vector3(.6f, up, 0f)));
+        yield return Seconds(3f);
+        Film.Roll("shy");
+        Pilot.Go(V(spot.x + 11f, spot.z), V(spot.x - 4f, spot.z));
+        yield return Until(() => Position.x < spot.x + 4.2f, 3f);
+        star.RunTo(spot + new Vector3(-16f, 1f, 2f));
+        Sounds.Play("pop", .6f, 1.5f);
+        yield return Until(() => Position.x < spot.x + .9f, 2f);
+        Pilot.Stop();
+        Pilot.Change((ref PlayerInput input) => { input = default; input.SwitchModePressed = true; });
+        yield return Seconds(.7f);
+        Story.FilmTurn(new Vector3(-1f, 0f, -.35f));
+        yield return Seconds(.8f);
+        star.transform.position = spot + new Vector3(14f, .8f, 1f);
+        star.RunTo((Vector3) Position + new Vector3(1.9f, .8f, -.2f));
+        yield return Seconds(.9f);
+        Story.FilmTurn(new Vector3(1f, 0f, -.35f));
+        Sounds.Play("shimmer", .4f);
+
+        // Room for the name of the game.
+        yield return Seconds(1.2f);
+        for (var t = 0f; t < 1f; t += Time.deltaTime / 1.4f)
+        {
+            up = Mathf.Lerp(2.7f, 3.7f, Mathf.SmoothStep(0f, 1f, t));
+            yield return null;
+        }
+
+        yield return Seconds(2f);
+        star.RunTo(spot + new Vector3(18f, .8f, 1f));
+        Sounds.Play("pop", .5f, 1.6f);
+        yield return Seconds(.6f);
+        Pilot.Sprint = true;
+        Pilot.Go(V(spot.x, spot.z), V(spot.x + 30f, spot.z + 1f));
+        yield return Seconds(5f);
     }
 }

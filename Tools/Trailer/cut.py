@@ -1,47 +1,23 @@
 #!/usr/bin/env python3
-"""Cuts the filmed shots to the game's own finale music, adds the words and mixes the sound.
+"""Cuts the filmed shots to music from the game, adds the words and mixes the sound.
 
-    python3 Tools/Trailer/cut.py <folder with takes> <out.mp4> [height, 360 for a quick look] [crf] [preset]
+    python3 Tools/Trailer/cut.py <story or play> <folder with takes> <out.mp4> [height, 360 for a quick look] [crf] [preset]
 """
-import os, subprocess, sys
+import importlib, os, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-takes, out = sys.argv[1], sys.argv[2]
-height = int(sys.argv[3]) if len(sys.argv) > 3 else 1080
-crf = sys.argv[4] if len(sys.argv) > 4 else "16"
-preset = sys.argv[5] if len(sys.argv) > 5 else "medium"
+takes, out = sys.argv[2], sys.argv[3]
+height = int(sys.argv[4]) if len(sys.argv) > 4 else 1080
+crf = sys.argv[5] if len(sys.argv) > 5 else "16"
+preset = sys.argv[6] if len(sys.argv) > 6 else "medium"
 assets = os.path.dirname(os.path.abspath(__file__)) + "/../../Assets/"
 SR, FPS, W, H = 48000, 60, 320, 180
 
-# "Dawning Tale" has a bar every 1.4118 s, the first one at 0.42 s.
-def bar(n): return 0 if n == 0 else 0.42 + 1.41176 * n
-
-
-# Bar where it begins, take, and second in the take. The full orchestra comes in on bar 36, and the last deep chord at 83.0 s.
-SHOTS = [
-    (0, "open", 0.75), (3, "night", 1.35), (6, "answers", 0.6),
-    (8, "morning", 1.0), (10, "burning", 0.5),
-    (12, "roll", 0.75), (16, "roll", 8.4),
-    (18, "fire1", 0.87), (20, "climb", 0.8), (21, "fire2", 1.6), (23, "leap", 0.705),
-    (25, "bo", 1.0), (28, "mill", 1.6), (30, "bridge", 7.2), (32, "twins", 0.5), (34, "plant", 0.6),
-    (36, "green1", 0.3), (38, "green2", 0.3), (39, "race-start", 2.35), (40, "race", 2.7), (41, "pine", 2.4), (43, "violet", 4.2), (45, "kite", 11.3),
-    (50, "frost", 0.0), (54, "carry", 2.65),
-]
-TOTAL = 92.0
-
-# Where the words stand: from, to, middle of the picture, height.
-WORDS = [
-    (6.5, 10.9, "On midwinter night,\nevery island sent up a firework.", 22),
-    (12.2, 16.7, "In the morning,\nthe forest had burned.", 22),
-    (17.8, 21.0, "You are a small hedgehog.", 26),
-    (73.0, 78.0, "There is one fire\nyou must not put out.", 22),
-]
-LOGO = 83.0
-CREDIT = "Music: \"Dawning Tale\" by PeriTune, CC BY 4.0"
-
-# How loud a take's own sounds are, where they aren't as loud as the others.
-LEVEL = {"night": 5, "answers": 5, "fire1": 2.5, "leap": 6, "green1": 1.6, "green2": 1.6}
+which = os.path.splitext(os.path.basename(sys.argv[1]))[0]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+cut = importlib.import_module(which)
+bar, SHOTS, WORDS, LEVEL, TOTAL, LOGO = cut.bar, cut.SHOTS, cut.WORDS, cut.LEVEL, cut.TOTAL, cut.LOGO
 SNOW, INK = (255, 250, 240), (64, 43, 66)
 
 SOUNDS = {"collideWithTreeFire": "Collide with tree and put out fire", "collideWithTree": "Collide with tree", "seedPickup": "Collect",
@@ -80,12 +56,13 @@ def logo():
     sign = sign.crop(sign.getbbox())
     sign = sign.resize((sign.width * 2, sign.height * 2), Image.NEAREST)
     image = Image.new("RGBA", (W, H))
-    image.paste(sign, ((W - sign.width) // 2, 22), sign)
+    image.paste(sign, ((W - sign.width) // 2, cut.LOGO_HEIGHT), sign)
     return np.asarray(image, np.float32)
 
 
 titles = [(a, b, write(text, y), 0.35) for a, b, text, y in WORDS]
-titles += [(LOGO, TOTAL + 1, logo(), 0.5), (LOGO + 1.4, TOTAL + 1, write("522.games", 112, 20), 0.5), (LOGO + 2.6, TOTAL + 1, write(CREDIT, 160), 0.5)]
+titles += [(LOGO, TOTAL + 1, logo(), 0.5)]
+titles += [(LOGO + after, TOTAL + 1, write(text, y, size), 0.5) for after, text, y, size in cut.SIGNS]
 
 
 def over(picture, layer, strength):
@@ -101,7 +78,7 @@ def frame(i):
     film = films[name]
     if n >= len(film): raise SystemExit(f"{name} is too short: {n} of {len(film)}")
     picture = np.asarray(film[n][::-1], np.float32)
-    if t > LOGO - 1.5: picture = picture * (1 - 0.35 * min(1, (t - LOGO + 1.5) / 2))
+    if t > LOGO - 1.5: picture = picture * (1 - cut.DUSK * min(1, (t - LOGO + 1.5) / 2))
     for a, b, layer, slow in titles:
         strength = min(1, (t - a) / slow, (b - t) / slow)
         if strength > 0: picture = over(picture, layer, strength)
@@ -171,9 +148,16 @@ for k, (_, name, start) in enumerate(SHOTS):
 world = world[:N]
 
 music = np.zeros((N, 2), np.float32)
-tune = load(assets + "Story/Music/finale.mp3")[:N]
-music[: len(tune)] = tune
-music[-int(SR * 1.2):] *= np.linspace(1, 0, int(SR * 1.2))[:, None]
+tune = load(assets + cut.MUSIC)
+for begin in cut.BEGINS:
+    i = int(begin * SR)
+    x = tune[: max(0, N - i)].copy()
+    if i:
+        soft = np.linspace(0, 1, int(SR * .01))[:, None]
+        x[: len(soft)] = x[: len(soft)] * soft + music[i : i + len(soft)] * (1 - soft)
+    music[i:] = 0
+    music[i : i + len(x)] = x
+music[-int(SR * cut.FADE):] *= np.linspace(1, 0, int(SR * cut.FADE))[:, None] ** 1.5
 
 
 def level(x): return 20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9)
