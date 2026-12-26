@@ -7,10 +7,10 @@ public class PlayerFakeBall : MonoBehaviour
 
     private void Awake() => _renderer = GetComponent<MeshRenderer>();
 
-    public void Show(Vector3 position, Quaternion rotation, float scale, bool visible)
+    public void Show(Vector3 position, Quaternion rotation, Vector3 scale, bool visible)
     {
         transform.SetPositionAndRotation(position, rotation);
-        transform.localScale = Vector3.one * scale;
+        transform.localScale = scale;
         _renderer.enabled = visible;
     }
 }

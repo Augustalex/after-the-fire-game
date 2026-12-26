@@ -102,7 +102,10 @@ namespace AfterTheFire
             // The snow of the ball stays behind, and the hedgehog stands on top of it. Whoever comes to talk leaves it a few
             // steps away instead, and stands face to face.
             var radius = GroundCheckSystem.BallRadius * transform.ValueRO.Scale;
-            var forward = math.mul(transform.ValueRO.Rotation, math.forward()) * new float3(1f, 0f, 1f);
+            var heading = ball.ValueRO.Heading;
+            var forward = math.lengthsq(heading) > .01f
+                ? new float3(heading.x, 0f, heading.y)
+                : math.mul(transform.ValueRO.Rotation, math.forward()) * new float3(1f, 0f, 1f);
             var feet = position - new float3(0f, radius, 0f);
             var heap = position.xz;
             if (FindCompany(position, radius, out var company))
@@ -169,6 +172,11 @@ namespace AfterTheFire
             var transform = SystemAPI.GetComponentRW<LocalTransform>(entity);
             var hog = SystemAPI.GetComponent<Hog>(entity);
 
+            // Turns the way it is about to roll.
+            var move = SystemAPI.GetComponent<PlayerInput>(entity).Move;
+            var way = math.lengthsq(move) > .01f ? move : math.rotate(hog.Rotation, math.forward()).xz;
+            SystemAPI.GetComponentRW<Ball>(entity).ValueRW.Heading = math.normalizesafe(way, new float2(0f, 1f));
+
             transform.ValueRW.Rotation = hog.Rotation;
             transform.ValueRW.Position = hog.Position +
                                          new float3(0f, GroundCheckSystem.BallRadius * transform.ValueRO.Scale + .02f, 0f);
@@ -190,6 +198,9 @@ namespace AfterTheFire
         private const float Gravity = -15f;
         private const float IslandGravity = -30f;
         private const float StepHeight = .25f;
+
+        /// The heap of the ball piles up below whoever stands up, not over them.
+        private const float StandingUp = .3f;
         private const uint Solid = Layers.Island | Layers.Ice | Layers.Default | Layers.Tree | Layers.Building;
 
         [BurstCompile]
@@ -206,6 +217,7 @@ namespace AfterTheFire
             var physics = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
             ref readonly var field = ref SystemAPI.GetSingletonRW<SnowField>().ValueRO;
             var deltaTime = SystemAPI.Time.DeltaTime;
+            var now = SystemAPI.Time.ElapsedTime;
 
             foreach (var (hogRef, player, transform) in SystemAPI
                          .Query<RefRW<Hog>, RefRO<Player>, RefRW<LocalTransform>>())
@@ -239,7 +251,8 @@ namespace AfterTheFire
                 var below = field.IsLoaded(hog.Position.xz) ? field.HeightAt(hog.Position.xz) - hog.Position.y : -1f;
                 if (below > 0f && below < 3f)
                 {
-                    hog.Position.y += math.min(below, deltaTime * 6f);
+                    var isStandingUp = now - player.ValueRO.LastStartedWalking < StandingUp;
+                    hog.Position.y += isStandingUp ? below : math.min(below, deltaTime * 6f);
                     hog.VerticalSpeed = -2f;
                     hog.Grounded = true;
                 }

@@ -60,6 +60,25 @@ public class GameplayTests
     }
 
     [UnityTest]
+    public IEnumerator BodyStaysOnTheGroundWhileItCurlsUpAndUnfolds()
+    {
+        var body = UnityEngine.Object.FindFirstObjectByType<PlayerModeController>().hogRoot.GetComponent<HogBody>();
+        yield return BecomeBall();
+        yield return WaitFor(() => body.Amount == 1f, .5f, "the body to curl up");
+        MoveBall(OnSnow() + math.up(), default, 1.5f);
+        yield return Seconds(1.5f);
+
+        Press((ref PlayerInput i) => i.SwitchModePressed = true);
+        yield return WaitFor(() => GameWorld.GetPlayer<Player>().Mode == PlayerMode.Walking, 1f, "the ball to unroll");
+        yield return WaitFor(() => body.Amount == 0f, 1f, "the body to unfold");
+        yield return Seconds(.5f);
+        var feet = (Vector3) Position;
+        Assert.Less((body.transform.position - feet).magnitude, .1f, "The body should stand where the hedgehog is");
+        Assert.Greater(body.transform.up.y, .999f, "The body should stand upright");
+        Assert.Greater(feet.y, GameWorld.Snow.HeightAt(Position.xz) - .1f, "The heap should be below the feet");
+    }
+
+    [UnityTest]
     public IEnumerator BigSnowballShakesAPineConeOutOfATree()
     {
         yield return BecomeBall();

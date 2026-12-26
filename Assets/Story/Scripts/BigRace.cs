@@ -312,7 +312,7 @@ public class BigRace : Step
     {
         private readonly Person _who;
         private readonly GameObject _body;
-        private readonly Animator _animator;
+        private readonly HogBody _hog;
         private readonly float _pace;
         private readonly int _style;
         private readonly float _startLane;
@@ -324,8 +324,6 @@ public class BigRace : Step
         private float _rolled;
         private float _tracked;
         private float _ground;
-        private Vector3 _middle = Vector3.up * .5f;
-        private float _radius = .5f;
 
         public float At { get; private set; }
 
@@ -340,8 +338,9 @@ public class BigRace : Step
             // Only the looks. The rest would talk, and stand in the way.
             foreach (var part in _body.GetComponentsInChildren<MonoBehaviour>(true)) Object.DestroyImmediate(part);
             foreach (var shape in _body.GetComponentsInChildren<UnityEngine.Collider>(true)) Object.DestroyImmediate(shape);
-            _animator = _body.GetComponentInChildren<Animator>(true);
-            _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            var animator = _body.GetComponentInChildren<Animator>(true);
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            _hog = HogBody.Of(animator);
         }
 
         public void Leave()
@@ -358,7 +357,7 @@ public class BigRace : Step
             At = -3.5f;
             _lane = _startLane;
             _body.SetActive(true);
-            _animator.SetBool("IsBall", false);
+            _hog.Snap(false);
             var spot = Spot(race);
             _body.transform.SetPositionAndRotation(Props.Ground(spot.x, spot.z), Quaternion.LookRotation(race.Way(At)));
         }
@@ -376,19 +375,13 @@ public class BigRace : Step
         public void RollUp(BigRace race)
         {
             _body.transform.rotation = Quaternion.LookRotation(race.Way(At));
-            _animator.SetBool("IsBall", true);
-            for (var i = 0; i < 4; i++) _animator.Update(.5f);
-            (_middle, _radius) = Npc.Measure(_body.transform);
+            _hog.Curled = true;
             _height = _ground = _body.transform.position.y;
             _speed = 0f;
-            Show(race.Way(At), _body.transform.position);
         }
 
-        private void Show(Vector3 way, Vector3 foot)
-        {
-            var turn = Quaternion.LookRotation(way) * Quaternion.Euler(_rolled, 0f, 0f);
-            _body.transform.SetPositionAndRotation(new Vector3(foot.x, _height + _radius, foot.z) - turn * _middle, turn);
-        }
+        private void Show(Vector3 way, Vector3 foot) =>
+            _hog.Place(new Vector3(foot.x, _height + _hog.Height, foot.z), Quaternion.LookRotation(way), _rolled);
 
         public void Roll(BigRace race, float player, float time, float effort = 1f)
         {
@@ -426,7 +419,7 @@ public class BigRace : Step
                 _rise = Mathf.Clamp(climb * .85f, 0f, 10f);
             }
 
-            _rolled += _speed * delta / _radius * Mathf.Rad2Deg;
+            _rolled += _speed * delta / HogBody.Radius * Mathf.Rad2Deg;
             Show(race.Way(At), spot);
             Bump(spot);
 
@@ -441,9 +434,9 @@ public class BigRace : Step
         /// The bigger ball wins.
         private void Bump(Vector3 spot)
         {
-            var middle = new Vector3(spot.x, _height + _radius, spot.z);
-            if (_slowed > 0f || (Player - middle).magnitude > _radius + Radius + .15f) return;
-            var isBigger = Radius > _radius * 1.15f;
+            var middle = new Vector3(spot.x, _height + HogBody.Radius, spot.z);
+            if (_slowed > 0f || (Player - middle).magnitude > HogBody.Radius + Radius + .15f) return;
+            var isBigger = Radius > HogBody.Radius * 1.15f;
             _slowed = isBigger ? .9f : .35f;
             _rise = isBigger ? 7f : 3f;
             Sounds.Vary("pop", .6f, isBigger ? .8f : 1.2f);
