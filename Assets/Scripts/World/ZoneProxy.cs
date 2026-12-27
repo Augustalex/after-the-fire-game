@@ -26,8 +26,9 @@ public class ZoneProxy : MonoBehaviour
     {
         if (!_source || _entity != Entity.Null) return;
         _entity = GameWorld.Entities.CreateEntity();
-        GameWorld.Entities.AddComponentData(_entity, EntityConverter.CreateZone(_source));
-        if (GetComponent<IPlayerZone>() is { } listener) Register(_entity, listener);
+        var listener = GetComponent<IPlayerZone>();
+        GameWorld.Entities.AddComponentData(_entity, listener is Npc ? EntityConverter.CreateMeeting(_source) : EntityConverter.CreateZone(_source));
+        if (listener != null) Register(_entity, listener);
     }
 
     private void OnDisable()

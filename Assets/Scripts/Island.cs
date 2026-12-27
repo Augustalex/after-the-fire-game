@@ -45,7 +45,6 @@ public class Island : MonoBehaviour
         var near = bounds;
         near.Expand(4f);
         Growth.Cover(Growth.Kind.Grass, bounds, planted.Where(near.Contains), 6.5f);
-        Sounds.Play("spread", .7f);
     }
 
     public AfterTheFire.Island State => GameWorld.Entities.GetComponentData<AfterTheFire.Island>(Entity);

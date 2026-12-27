@@ -36,6 +36,9 @@ namespace AfterTheFire
         private const float IceLevel = -4.5f;
         private const int TilesPerSquare = 4;
 
+        /// Metres of snow between the last tiny island and the ice.
+        private const float LastIsland = 30f;
+
         /// Extra tiles kept beyond the view distance so turning around doesn't reload them.
         private const int UnloadMargin = 2;
 
@@ -349,7 +352,7 @@ namespace AfterTheFire
 
         // ---- Islands, signs and hedgehogs ---------------------------------------------------------
 
-        /// Every square of 40 m has a tiny island, or now and then a sign or a hedgehog. The seed alone decides what goes
+        /// As far as there is snow, every square of 40 m has a tiny island, or now and then a sign or a hedgehog. The seed alone decides what goes
         /// where, so the world is the same however the player travels through it.
         private void AddContents(int2 tile, in WorldSettings world)
         {
@@ -357,8 +360,9 @@ namespace AfterTheFire
             var random = Random.CreateFromIndex(math.hash(new int3(square, (int) world.Seed)));
             if (math.any(tile != square * TilesPerSquare + random.NextInt2(TilesPerSquare - 1))) return;
 
+            // Nobody lives on the ice.
             var position = Origin(tile, SnowField.TileSize);
-            if (IsReserved(position.xz)) return;
+            if (math.length(position.xz) > SnowMath.SnowEnds - LastIsland || IsReserved(position.xz)) return;
 
             var kind = random.NextFloat();
             if (kind < .86f) AddTinyIsland(position, random);

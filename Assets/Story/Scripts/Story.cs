@@ -79,6 +79,8 @@ public partial class Story : MonoSingleton<Story>
 
     private IEnumerator Start()
     {
+        // Phones would settle for half of that.
+        if (Application.isMobilePlatform) Application.targetFrameRate = 60;
         var canvas = Ui.CreateCanvas();
         Ui.Curtain = 1f;
         Hud = gameObject.AddComponent<QuestHud>();
@@ -87,9 +89,12 @@ public partial class Story : MonoSingleton<Story>
         Dialogue.Build(canvas);
         Journal = gameObject.AddComponent<Journal>();
         Journal.Build(canvas);
+        gameObject.AddComponent<TouchControls>().Build(canvas);
         Mood = gameObject.AddComponent<Mood>();
         Mood.Build(FindFirstObjectByType<PlayerBallEffects>(FindObjectsInactive.Include).snowParticles
             .GetComponent<ParticleSystemRenderer>().sharedMaterial);
+        Storm = gameObject.AddComponent<IceStorm>();
+        Storm.Build(canvas);
         Music = Music.Create(gameObject);
         Ember = EmberSpirit.Create();
         Cast.Ember.Spot = Ember.transform;
@@ -219,6 +224,7 @@ public partial class Story : MonoSingleton<Story>
         _lookedAway &= InScene;
         ShowOffers();
         FeelTheWeather();
+        FeelTheStorm();
         Ui.Bars = Mathf.MoveTowards(Ui.Bars, _view ? 1f : 0f, Time.deltaTime * 3.5f);
         if (Ui.NextQuestPressed && !Dialogue.IsOpen && !Journal.IsOpen) ShowNextOrUnfold();
         if (Shown is not {IsVisible: true}) ShowNext();
@@ -285,6 +291,14 @@ public partial class Story : MonoSingleton<Story>
 
     private void OnApplicationQuit()
     {
+        SaveNow();
+        SaveGame.Finish();
+    }
+
+    /// On a phone the game may never come back from this.
+    private void OnApplicationPause(bool pause)
+    {
+        if (!pause || !Application.isMobilePlatform) return;
         SaveNow();
         SaveGame.Finish();
     }

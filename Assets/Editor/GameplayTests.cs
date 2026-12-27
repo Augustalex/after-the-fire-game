@@ -151,6 +151,45 @@ public class GameplayTests
             .GetExistingSystemManaged<WorldStreamingSystem>().LoadedTiles, 60, "Tiles far away should be unloaded");
     }
 
+    /// Out on the ice there is nobody, only a storm that gets worse the farther out one goes.
+    [UnityTest, Timeout(300000)]
+    public IEnumerator IcelandsAreEmptyAndTheStormSendsKotteHome()
+    {
+        yield return Finish("home", 2);
+        yield return WaitFor(() => !Story.Instance.InScene, 60f, "the scene to end");
+        yield return BecomeBall();
+        var storm = Story.Instance.Storm;
+        MoveBall(new float3(0f, 4f, -(SnowMath.SnowEnds - 20f)), default, 1f);
+        yield return Seconds(1f);
+        Assert.AreEqual(0f, storm.Strength, "There should be no storm where there is snow");
+
+        void Go(float z) => Press((ref PlayerInput i) => (i.Move, i.Sprint) = (new float2(0f, z), true));
+        Go(-1f);
+        yield return WaitFor(() => storm.Strength > .5f, 25f, "the storm to grow");
+        Assert.IsFalse(Story.Instance.InScene, "There should be time to turn around");
+        foreach (var type in new ComponentType[] {typeof(IslandContent), typeof(WildNpcBody), typeof(WildTreeData)})
+        {
+            using var places = Entities.CreateEntityQuery(type, typeof(LocalTransform)).ToComponentDataArray<LocalTransform>(Allocator.Temp);
+            foreach (var place in places)
+                Assert.Less(math.length(place.Position.xz), SnowMath.SnowEnds + 10f, $"No {type} should be out on the ice");
+        }
+
+        Go(1f);
+        yield return WaitFor(() => storm.Strength < .1f, 25f, "the storm to die down on the way back");
+
+        Go(-1f);
+        yield return WaitFor(() => Story.Instance.InScene, 40f, "the storm to hide everything");
+        Assert.Greater(math.length(Position.xz), SnowMath.SnowEnds + 100f, "It should take a while to get lost");
+        Press((ref PlayerInput i) => i = default);
+        yield return WaitFor(() => !Story.Instance.InScene, 20f, "Kotte to wake up");
+        yield return Seconds(.5f);
+        Assert.Less(Vector3.Distance(Position, Cast.Maj.Body.transform.position), 5f, "Kotte should wake up beside Maj");
+        Assert.AreEqual(PlayerMode.Walking, GameWorld.GetPlayer<Player>().Mode);
+        Assert.IsFalse(GameWorld.GetPlayer<Player>().Busy, "Kotte should be free to go");
+        Assert.AreEqual(0f, storm.Strength);
+        Assert.AreEqual(0f, Ui.Curtain);
+    }
+
     [UnityTest]
     public IEnumerator OnlyAFastBallSpraysSnow()
     {

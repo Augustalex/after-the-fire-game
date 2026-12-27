@@ -74,7 +74,7 @@ namespace AfterTheFire
                     if (ground.ValueRO.IsGrounded(now, settings)) StartWalking(ref state, entity, events, now);
                     else if (settings.CanSlam && ground.ValueRO.Gap > MinSlamHeight) Slam(ref state, entity, settings);
                 }
-                else if (!player.ValueRO.Busy && (wantsSprint || math.length(input.ValueRO.Move) > .1f &&
+                else if (!player.ValueRO.Busy && (wantsSprint || wantsSwitch || math.length(input.ValueRO.Move) > .1f &&
                          now - player.ValueRO.LastStartedWalking > MinTimeOnFoot))
                 {
                     BecomeBall(ref state, entity, events, now);

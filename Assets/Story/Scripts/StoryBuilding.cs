@@ -209,7 +209,8 @@ public partial class Story
 
     private IEnumerator GreenComesBack(global::Island island)
     {
-        // First the last cone.
+        // The tune is there by the time the camera is. First the last cone.
+        Cue("spring");
         HoldPlayer(true);
         yield return Pause(.9f);
         var bounds = island.islandMesh.bounds;
@@ -237,5 +238,6 @@ public partial class Story
         for (var t = 0f; t < 9f && Growth.IsBusy && !Dialogue.AutoAdvance; t += Time.deltaTime) yield return null;
         yield return Pause(1.3f);
         Mood.Haze = 1f;
+        EndCue(16f);
     }
 }

@@ -16,6 +16,7 @@ public partial class Story
     private IEnumerator WatchTheSky(int wanted, float seconds, System.Action<int> caught)
     {
         var before = Mood.Current;
+        TouchControls.Telescope = true;
         Cue("stars");
         yield return Fade(1f, .6f);
         Mood.Set(Mood.Kind.Night, 0f);
@@ -73,6 +74,7 @@ public partial class Story
         }
 
         score.Value = seconds < 1000f ? $"{count} stars!" : $"{count}/{wanted}";
+        TouchControls.Telescope = false;
         yield return Pause(1f);
         caught?.Invoke(count);
         if (count >= wanted) yield return OneFallsDown(eye);
@@ -123,7 +125,9 @@ public partial class Story
             turn += new Vector2(stick.x, -stick.y);
         }
 
+        turn += new Vector2(TouchControls.Stick.x, -TouchControls.Stick.y);
         turn = Vector2.ClampMagnitude(turn, 1f) * (degrees * Time.deltaTime);
+        turn += new Vector2(TouchControls.Swipe.x, -TouchControls.Swipe.y) * .2f;
         if (Mouse.current is { } mouse && Cursor.lockState == CursorLockMode.Locked)
         {
             var moved = mouse.delta.ReadValue() * .07f;

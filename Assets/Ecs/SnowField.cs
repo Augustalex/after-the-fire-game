@@ -120,39 +120,29 @@ namespace AfterTheFire
             var min = (int2) math.ceil((center - radius) / Spacing);
             var max = (int2) math.floor((center + radius) / Spacing);
 
-            float weight = 0f, h = 0f;
-            float2 offset = 0f, heightOffset = 0f;
-            float xx = 0f, zz = 0f, xz = 0f;
+            var plane = new PlaneFit();
             for (var z = min.y; z <= max.y; z++)
             for (var x = min.x; x <= max.x; x++)
             {
-                var d = new float2(x, z) * Spacing - center;
-                var falloff = 1f - math.lengthsq(d) / (radius * radius);
-                if (falloff <= 0f) continue;
-                var w = falloff * falloff;
-                var i = Index(x, z);
-                var value = math.min(Height[i], math.max(Floor, IsHard(i) ? Base[i] : Base[i] - sink));
-                weight += w;
-                h += w * value;
-                offset += w * d;
-                heightOffset += w * value * d;
-                xx += w * d.x * d.x;
-                zz += w * d.y * d.y;
-                xz += w * d.x * d.y;
+                var offset = new float2(x, z) * Spacing - center;
+                var share = PlaneFit.Share(offset, radius);
+                if (share > 0f) plane.Add(offset, RestAt(Index(x, z), sink), share);
             }
 
-            var meanOffset = offset / weight;
-            var mean = h / weight;
-            xx -= weight * meanOffset.x * meanOffset.x;
-            zz -= weight * meanOffset.y * meanOffset.y;
-            xz -= weight * meanOffset.x * meanOffset.y;
-            heightOffset -= weight * mean * meanOffset;
+            plane.Solve(out height, out normal);
+        }
 
-            var determinant = xx * zz - xz * xz;
-            var slope = new float2(heightOffset.x * zz - heightOffset.y * xz, heightOffset.y * xx - heightOffset.x * xz) /
-                        determinant;
-            height = mean - math.dot(slope, meanOffset);
-            normal = math.normalize(new float3(-slope.x, 1f, -slope.y));
+        /// How high something heavy rests that sinks this far into fresh snow.
+        private float RestAt(int i, float sink) => math.min(Height[i], math.max(Floor, IsHard(i) ? Base[i] : Base[i] - sink));
+
+        public float RestAt(float2 world, float sink)
+        {
+            var position = world / Spacing;
+            var corner = (int2) math.floor(position);
+            var t = position - corner;
+            return math.lerp(
+                math.lerp(RestAt(Index(corner.x, corner.y), sink), RestAt(Index(corner.x + 1, corner.y), sink), t.x),
+                math.lerp(RestAt(Index(corner.x, corner.y + 1), sink), RestAt(Index(corner.x + 1, corner.y + 1), sink), t.x), t.y);
         }
 
         /// Snow that a ball has laid is hard all the way up. A track is only packed at the bottom.

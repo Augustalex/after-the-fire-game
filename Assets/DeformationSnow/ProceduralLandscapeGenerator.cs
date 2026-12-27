@@ -307,7 +307,7 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
     {
         var npc = _converter.Convert(source, SurfaceKind.Other, true);
         var trigger = source.GetComponents<UnityEngine.BoxCollider>().First(c => c.isTrigger);
-        _entities.AddComponentData(npc, EntityConverter.CreateZone(trigger, source.transform));
+        _entities.AddComponentData(npc, EntityConverter.CreateMeeting(trigger, source.transform));
         _entities.AddComponent<WildNpcBody>(npc);
         return npc;
     }

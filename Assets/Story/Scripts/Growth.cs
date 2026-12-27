@@ -21,9 +21,6 @@ public class Growth : MonoBehaviour
     private static readonly int Area = Shader.PropertyToID("_GrowthArea");
     private static readonly int GroundTexture = Shader.PropertyToID("Texture2D_379ad66efd224167b3e9d59d4717aa78");
 
-    /// Notes that sound good together in any order.
-    private static readonly float[] Notes = {1f, 1.125f, 1.25f, 1.5f, 1.667f, 2f, 1.5f, 1.25f};
-
     private class Wave
     {
         public Kind Kind;
@@ -165,7 +162,7 @@ public class Growth : MonoBehaviour
             Props.Pop(plant.gameObject, .7f);
             if (Time.time < _nextNote) continue;
             _nextNote = Time.time + .13f;
-            Sounds.Play("grow", .3f, Notes[_note++ % Notes.Length] * .8f, plant.position);
+            Sounds.Bell(_note++, .3f, plant.position);
         }
     }
 }

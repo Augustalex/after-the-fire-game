@@ -153,6 +153,9 @@ namespace AfterTheFire
         /// Distance between the ball and the surface. Negative when it is pressed in.
         public float Gap;
         public float3 Normal;
+
+        /// Rock whose edges have been evened out. The ball doesn't bump into them.
+        public bool IsSmooth;
         public double LeftAt;
         public double JumpedAt;
     }

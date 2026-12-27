@@ -8,6 +8,9 @@ public static class Sounds
     /// Farther away than this nothing can be heard.
     private const float Reach = 70f;
 
+    /// Pitches for "grow": the notes G, A, C and D. They are in both the main tune and the one for spring.
+    private static readonly float[] Bells = {.594f, .667f, .793f, .89f, 1.188f, 1.333f};
+
     private static AudioSource[] _voices;
     private static int _next;
 
@@ -35,6 +38,9 @@ public static class Sounds
     /// The same sound, never quite the same twice.
     public static void Vary(string name, float volume = 1f, float pitch = 1f, Vector3? place = null) =>
         Play(name, volume, pitch * Random.Range(.9f, 1.1f), place);
+
+    /// A bell that goes with the music. Every step is a note higher, until it begins again.
+    public static void Bell(int step, float volume, Vector3? place = null) => Play("grow", volume, Bells[step % Bells.Length], place);
 
     private static void Create()
     {

@@ -47,13 +47,53 @@ public static class Ui
         TextSize = TextSize;
         Canvas = (RectTransform) canvas.transform;
         _world = (RectTransform) GameObject.Find("CameraRenderTexture").transform;
+        if (Application.isMobilePlatform) FillWideScreens();
         return Canvas;
     }
 
-    /// 0 is small, 1 is normal and 2 is large.
+    /// Phones are wider than the picture of the world. They get more pixels at the sides, and not black edges.
+    private static void FillWideScreens()
+    {
+        var (longest, shortest) = (Mathf.Max(Screen.width, Screen.height), Mathf.Min(Screen.width, Screen.height));
+        var film = (RenderTexture) _world.GetComponent<RawImage>().texture;
+        var width = Mathf.CeilToInt(film.height * longest / (float) shortest / 2f) * 2;
+        if (width <= film.width) return;
+        film.Release();
+        film.width = width;
+        film.Create();
+        _world.GetComponentInParent<AspectRatioFitter>().aspectRatio = width / (float) film.height;
+    }
+
+    /// What the rounded corners and the camera of a phone take of the canvas.
+    public static (float left, float right, float bottom, float top) Edge
+    {
+        get
+        {
+            var safe = Screen.safeArea;
+            var unit = Canvas.rect.width / Mathf.Max(1, Screen.width);
+            return (safe.xMin * unit, (Screen.width - safe.xMax) * unit, safe.yMin * unit, (Screen.height - safe.yMax) * unit);
+        }
+    }
+
+    /// Where a spot on the screen is on the canvas, from its lower left corner.
+    public static Vector2 OnCanvas(Vector2 screen)
+    {
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(Canvas, screen, EyeOf(Canvas), out var spot);
+        return spot - Canvas.rect.min;
+    }
+
+    /// Whether a spot on the screen is on a part of the interface, or at most so far beside it.
+    public static bool IsOver(RectTransform part, Vector2 screen, float beside = 0f)
+    {
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(part, screen, EyeOf(Canvas), out var spot);
+        var rect = part.rect;
+        return spot.x > rect.xMin - beside && spot.x < rect.xMax + beside && spot.y > rect.yMin - beside && spot.y < rect.yMax + beside;
+    }
+
+    /// 0 is small, 1 is normal and 2 is large, which is what a small screen needs.
     public static int TextSize
     {
-        get => Mathf.Clamp(PlayerPrefs.GetInt(SizeSetting, 1), 0, Widths.Length - 1);
+        get => Mathf.Clamp(PlayerPrefs.GetInt(SizeSetting, Application.isMobilePlatform ? 2 : 1), 0, Widths.Length - 1);
         set
         {
             PlayerPrefs.SetInt(SizeSetting, value);
@@ -184,17 +224,26 @@ public static class Ui
     public static string Keys(string text)
     {
         if (text == null || text.IndexOf('{') < 0) return text;
+        if (TouchControls.IsUsed)
+        {
+            // In scenes there are no buttons, and touching the screen anywhere will do.
+            if (!TouchControls.IsShown && !Story.Instance.Journal.IsOpen) text = text.Replace("Press {use}", "Tap");
+            foreach (var (name, _, _, touch) in Names) text = text.Replace(name, Paint(touch, Red));
+            return text;
+        }
+
         if (Gamepad.current is { } pad && (Keyboard.current == null || pad.lastUpdateTime > Keyboard.current.lastUpdateTime)) _pad = true;
         else if (Keyboard.current != null) _pad = false;
-        foreach (var (name, key, button) in Names) text = text.Replace(name, Paint(_pad ? button : key, Red));
+        foreach (var (name, key, button, _) in Names) text = text.Replace(name, Paint(_pad ? button : key, Red));
         return text;
     }
 
-    private static readonly (string, string, string)[] Names =
+    private static readonly (string, string, string, string)[] Names =
     {
-        ("{use}", "E", "B"), ("{build}", "CTRL", "LT"), ("{dig}", "LEFT CLICK", "RT"), ("{jump}", "SPACE", "A"), ("{throw}", "Q", "X"),
-        ("{fast}", "SHIFT", "RB"), ("{next}", "TAB", "D-PAD UP"), ("{book}", "ESC", "START"), ("{move}", "WASD", "LEFT STICK"),
-        ("{look}", "MOUSE", "RIGHT STICK"), ("{page}", "A/D", "LB/RB")
+        ("{use}", "E", "B", "USE"), ("{build}", "CTRL", "LT", "BUILD"), ("{dig}", "LEFT CLICK", "RT", "DIG"),
+        ("{jump}", "SPACE", "A", "JUMP"), ("{throw}", "Q", "X", "THROW"), ("{fast}", "SHIFT", "RB", "THE STICK FAR OUT"),
+        ("{next}", "TAB", "D-PAD UP", "THE NOTE"), ("{book}", "ESC", "START", "THE BOOK"),
+        ("{move}", "WASD", "LEFT STICK", "THE STICK"), ("{look}", "MOUSE", "RIGHT STICK", "A SWIPE"), ("{page}", "A/D", "LB/RB", "A TAP")
     };
 
     /// The frame in which a test presses the key for talking.
@@ -203,17 +252,18 @@ public static class Ui
     /// Goes on to the next line of a conversation, or starts one.
     public static bool ConfirmPressed =>
         BotPressesIn == Time.frameCount || !Story.Instance.Journal.IsOpen &&
-        (Keyboard.current is { } keys && (keys.eKey.wasPressedThisFrame || keys.spaceKey.wasPressedThisFrame ||
+        (TouchControls.Confirmed || Keyboard.current is { } keys && (keys.eKey.wasPressedThisFrame || keys.spaceKey.wasPressedThisFrame ||
                                           keys.enterKey.wasPressedThisFrame) ||
          Mouse.current is { } mouse && mouse.leftButton.wasPressedThisFrame ||
          Gamepad.current is { } pad && (pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame));
 
     public static bool TalkPressed =>
-        BotPressesIn == Time.frameCount ||
+        BotPressesIn == Time.frameCount || TouchControls.UsePressed ||
         Keyboard.current is { } keys && keys.eKey.wasPressedThisFrame ||
         Gamepad.current is { } pad && pad.buttonEast.wasPressedThisFrame;
 
     public static bool NextQuestPressed =>
+        TouchControls.NotePressed ||
         Keyboard.current is { } keys && keys.tabKey.wasPressedThisFrame ||
         Gamepad.current is { } pad && pad.dpad.up.wasPressedThisFrame;
 }

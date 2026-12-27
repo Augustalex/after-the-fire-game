@@ -19,7 +19,7 @@ public partial class Story
     private float _gliding;
     private bool _windy;
 
-    private Music Music { get; set; }
+    public Music Music { get; private set; }
 
     private void Cue(string tune)
     {
@@ -50,6 +50,7 @@ public partial class Story
         _gliding = Kite.IsFlying ? Mathf.Min(_gliding + Time.deltaTime, 4f) : Mathf.Max(0f, _gliding - Time.deltaTime);
         _windy = _gliding > 1.6f || _windy && _gliding > 0f;
         Music.Tune = _cue ?? (_quests.Any(quest => quest.Current is Race {IsOn: true} or BigRace {IsOn: true}) ? "race"
+            : Storm.Strength > .3f ? ""
             : _windy ? "kite"
             : _inDanger ? "danger"
             : Mood.Current == Mood.Kind.Frost ? Knows("ember is safe") ? "ember" : "frost"

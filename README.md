@@ -24,20 +24,20 @@ The snow is real. The ball grows by picking it up, leaves tracks that stay, and 
 
 When the story is over, everybody goes home, and there is more to do: a giant pine far out in the snow desert, a violet cone that sings, a race against all the others, shooting stars to catch, and a kite.
 
-| | Keyboard | Gamepad |
-|---|---|---|
-| Roll | WASD | Left stick |
-| Look | Mouse | Right stick |
-| Faster | Shift | RB |
-| Jump | Space | A |
-| Dig | Left mouse button or C | RT |
-| Lay snow | Ctrl or right mouse button | LT |
-| Roll up, stand up, talk, and whatever the game offers to do on the spot | E | B |
-| Dive (once learned) | E in the air | B in the air |
-| Fly the kite (once you have it) | Hold Space in the air, and dig to sink | Hold A in the air, and RT to sink |
-| Plant a cone, throw snow (once learned) | Q | X |
-| Unfold the note with the plan, and again to follow another quest | Tab | D-pad up |
-| Kotte's book: things to do, map, friends, skills and settings | I or Esc | Start |
+| | Keyboard | Gamepad | Touch |
+|---|---|---|---|
+| Roll | WASD | Left stick | Left thumb, anywhere on the left side |
+| Look | Mouse | Right stick | Swipe on the right side |
+| Faster | Shift | RB | Push the stick far out |
+| Jump | Space | A | JUMP |
+| Dig | Left mouse button or C | RT | DIG |
+| Lay snow | Ctrl or right mouse button | LT | BUILD |
+| Roll up, stand up, talk, and whatever the game offers to do on the spot | E | B | USE |
+| Dive (once learned) | E in the air | B in the air | USE in the air |
+| Fly the kite (once you have it) | Hold Space in the air, and dig to sink | Hold A in the air, and RT to sink | Hold JUMP in the air, and DIG to sink |
+| Plant a cone, throw snow (once learned) | Q | X | THROW |
+| Unfold the note with the plan, and again to follow another quest | Tab | D-pad up | Tap the note |
+| Kotte's book: things to do, map, friends, skills and settings | I or Esc | Start | Tap the book |
 
 The game saves by itself.
 
@@ -55,9 +55,17 @@ The simulation runs in Unity Entities and Unity Physics:
 - `Art/pixel_font.py` makes the handmade pixel font, `Assets/Story/Font/Kotte.ttf`. Run it with Python 3 and fontTools.
 - `Art/story_props.py` makes the story's models in Blender. Run it with `Blender -b --factory-startup -P Art/story_props.py`, and then choose After the Fire > Rebuild story assets in Unity. `Art/story_sounds.py` makes the small sounds, with Python 3 and numpy.
 - `StoryBuilding.cs` has what the player gets to watch: handing things over, buildings that go up, and islands that turn green. `Growth.cs` paints ash and grass on a map of the world, and `Shaders/Growth.hlsl` draws that on the islands. `FarSnow.cs` lays coarse snow around the tiles that are loaded, so that the world doesn't end when the air is clear.
+- `RockGround.cs` evens out the islands, which are made of flat triangles, so that the ball rolls as smoothly there as in the snow.
+- `IceStorm.cs` is the end of the world. The snow ends 500 m from the middle (`SnowMath.SnowEnds`), nobody lives on the ice beyond it, and a storm sends whoever goes too far back to Home.
+
+- `TouchControls.cs` draws the stick and the buttons for touch screens and reads the fingers. `Ui.Keys` names the keys, buttons or touch controls in the texts, whichever the player uses.
+
+For iPhone and iPad, install Unity's iOS Build Support. This writes an Xcode project (leave out `-simulator` for a real phone):
+
+    Unity -batchmode -nographics -quit -projectPath . -buildTarget iOS -executeMethod BuildScript.iOS -simulator -buildOutput Builds/iOS
 
 The snow is one grid of heights (`SnowField`) that slides along with the player. The ball rolls on the same heights that it changes and that are drawn, so what you see is what you roll on.
 
-Run the tests in Window > General > Test Runner, under EditMode. `StoryTests` plays every chapter to its end and climbs every island. `GameplayTests` checks the ball, the snow and the trees. The tests keep away from your own saved game.
+Run the tests in Window > General > Test Runner, under EditMode. `StoryTests` plays every chapter to its end and climbs every island. `GameplayTests` checks the ball, the snow and the trees. `TouchTests` plays with fingers. `SmoothTests` measures how much the ball jolts on every island, and writes it to `Logs`. The tests keep away from your own saved game.
 
 To measure performance, start a build with the environment variable `ATF_BENCHMARK` set to an output folder. It plays a scripted run and writes frame times and screenshots there. `ATF_BENCHMARK_SECONDS` sets the length.

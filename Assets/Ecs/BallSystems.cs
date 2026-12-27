@@ -104,12 +104,15 @@ namespace AfterTheFire
                 g.Normal = math.up();
 
                 if (field.IsLoaded(position.xz)) TouchSnow(ref g, field, position, radius);
-                TouchSolid(ref state, ref g, physics, position, radius);
+                var edge = g;
+                TouchSolid(ref state, ref edge, physics, position, radius);
+                g.IsSmooth = TouchSmooth(ref state, ref g, edge, physics, field, position, radius);
+                if (!g.IsSmooth) g = edge;
 
                 var away = math.dot(velocity.ValueRO.Linear, g.Normal);
                 var justJumped = now - g.JumpedAt < .1f;
                 // The physics engine keeps the ball a hair above solid ground, so that also counts as landing.
-                var resting = g.Type != GroundType.Snow && g.Gap < SolidGap && g.Normal.y > .4f && away < .5f;
+                var resting = edge.Type != GroundType.Snow && edge.Gap < SolidGap && edge.Normal.y > .4f && away < .5f;
                 g.Touching = g.Gap <= 0f || resting || g.Gap < Reach && g.WasTouching && away < FlyOffSpeed;
                 if (justJumped && away > 0f) g.Touching = false;
 
@@ -135,6 +138,21 @@ namespace AfterTheFire
 
             // Far below the surface means the ball is under an island or in a cave, not in the snow.
             if (g.Gap < -radius * 6f) g.Gap = float.MaxValue;
+        }
+
+        /// Rock and ice, evened out. Not at the edge of a cliff, where the ball rests on the edge itself.
+        private bool TouchSmooth(ref SystemState state, ref Ground g, in Ground edge, in PhysicsWorldSingleton physics,
+            in SnowField field, float3 position, float radius)
+        {
+            if (!RockGround.Fit(physics, field, position, radius, out var height, out var normal, out var rock)) return false;
+            var gap = (position.y - height) * normal.y - radius;
+            if (gap < -radius || gap > edge.Gap + radius * .4f) return false;
+            g.Gap = gap;
+            g.Normal = normal;
+            g.Type = rock == Entity.Null ? GroundType.Snow :
+                SystemAPI.HasComponent<Surface>(rock) && SystemAPI.GetComponent<Surface>(rock).Kind == SurfaceKind.Ice ? GroundType.Ice :
+                GroundType.Other;
+            return true;
         }
 
         private void TouchSolid(ref SystemState state, ref Ground g, in PhysicsWorldSingleton physics, float3 position,
@@ -334,7 +352,7 @@ namespace AfterTheFire
 
             // Sit on the surface: softly up when pressed into it, down when just above it.
             if (ground.Gap < 0f) velocity += normal * math.min(-ground.Gap * 14f, 7f);
-            else velocity -= normal * math.min(ground.Gap / deltaTime * .5f, 6f);
+            else velocity -= normal * math.min(ground.Gap * (ground.IsSmooth ? 14f : .5f / deltaTime), 6f);
         }
 
         private static void Fly(ref float3 velocity, in Ball ball, in PlayerInput input, float2 move, float deltaTime,

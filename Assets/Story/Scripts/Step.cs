@@ -1053,13 +1053,20 @@ public class CarryEmber : Step
 
         if (_cold > Patience)
         {
-            _carrying = false;
-            ember.RunTo(From + Vector3.up * 1.2f);
-            UIManager.Instance.ShowTemporarySubtitle("Ember flew back to the last fire to get warm");
+            Drop();
             return false;
         }
 
         return FlatDistance(Player, To) < 3f + Radius && Mathf.Abs(Player.y - To.y) < 5f;
+    }
+
+    /// Ember can't stay any longer, and waits at the last fire.
+    public void Drop()
+    {
+        if (!_carrying) return;
+        _carrying = false;
+        Story.Instance.Ember.RunTo(From + Vector3.up * 1.2f);
+        UIManager.Instance.ShowTemporarySubtitle("Ember flew back to the last fire to get warm");
     }
 }
 

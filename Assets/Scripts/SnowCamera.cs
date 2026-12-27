@@ -8,13 +8,14 @@ using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-/// Follows the player from behind and above, low enough to see the horizon. Turns with the mouse or the right stick, and
+/// Follows the player from behind and above, low enough to see the horizon. Turns with the mouse, the right stick or a swipe, and
 /// swings in behind the ball by itself when nobody is steering it.
 [DefaultExecutionOrder(-40)]
 public class SnowCamera : MonoBehaviour
 {
     private const float MouseDegrees = .12f;
     private const float StickDegrees = 170f;
+    private const float SwipeDegrees = .42f;
     private const float MinPitch = 8f;
     private const float MaxPitch = 68f;
     private const float AutoTurnDelay = 1.4f;
@@ -176,6 +177,7 @@ public class SnowCamera : MonoBehaviour
         if (Cursor.lockState == CursorLockMode.Locked && Mouse.current != null)
             look += Mouse.current.delta.ReadValue() * MouseDegrees;
         if (Gamepad.current != null) look += Gamepad.current.rightStick.ReadValue() * (StickDegrees * delta);
+        look += TouchControls.Swipe * SwipeDegrees;
         look *= Speed;
         if (look.sqrMagnitude < .0004f) return;
 

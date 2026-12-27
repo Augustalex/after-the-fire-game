@@ -8,7 +8,7 @@ import numpy as np
 
 RATE = 22050
 OUT = 'Assets/Story/Sounds'
-CLEAN = ('grow', 'spread', 'ice', 'crack', 'tick', 'pop')
+CLEAN = ('grow', 'ice', 'crack', 'tick', 'pop', 'wind')
 noise = np.random.default_rng(4)
 
 
@@ -84,30 +84,6 @@ def grow():
     return ring(time, [(660, .32, 1), (1320, .2, .35), (1987, .1, .18)]) * np.minimum(1, time / .006)
 
 
-def bells(time, tones, start=0.):
-    """Clean tones that ring out, each with its own start."""
-    out = np.zeros_like(time)
-    for when, pitch, length, volume in tones:
-        now = time - when - start
-        out += np.where(now > 0, np.sin(2 * np.pi * pitch * now) + .25 * np.sin(4 * np.pi * pitch * now) * np.exp(-now / length * 2), 0) \
-            * np.exp(-np.maximum(0, now) / length) * np.minimum(1, np.maximum(0, now) / .008) * volume
-    return out
-
-
-def spread():
-    """Green that runs over the ground: a warm chord that opens up, with small bells on top."""
-    time = t(6.5)
-    shape = np.sin(np.pi * np.minimum(1, time / 6.5)) ** .8
-    chord = np.zeros_like(time)
-    for i, pitch in enumerate((165, 247.5, 330, 415, 495)):
-        come = np.clip((time - i * .9) / 1.5, 0, 1)
-        for off in (-.7, .8):
-            chord += np.sin(2 * np.pi * (pitch + off) * time + i + off) * come * (.85 + .15 * np.sin(2 * np.pi * (.31 + i * .07) * time + i))
-    notes = (660, 742.5, 825, 990, 1100, 1320, 990, 1237.5, 1320, 1485, 1650, 1980)
-    twinkle = bells(time, [(.35 + i * .44, note, .5, .16 + .1 * np.sin(i * 2.1)) for i, note in enumerate(notes)])
-    return chord * shape * .13 + twinkle * np.minimum(1, (6.5 - time) / 1.2)
-
-
 def found(name, cutoff):
     """A recording, without the hiss in it."""
     raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', f'Art/Found/{name}.ogg', '-ac', '1', '-ar', str(RATE), '-f', 'f32le', '-'],
@@ -159,12 +135,29 @@ def ignite():
     return low(hiss(time), 350 + 1500 * shape) * shape * 2.4
 
 
+def wind():
+    """A snowstorm that can go on for ever: the end runs over into the beginning."""
+    length, over = 10, 1.5
+    time = t(length + over)
+    turn = 2 * np.pi * time / length
+    gust = .62 + .2 * np.sin(turn + 1) + .13 * np.sin(3 * turn) + .08 * np.sin(7 * turn + 2)
+    howl = low(hiss(time), 260 + 520 * gust)
+    air = hiss(time)
+    whistle = low(low(air, 700 + 700 * gust), 1100) - low(low(air, 420 + 420 * gust), 700)
+    sound = (howl + whistle * gust * 1.3) * gust
+    n = int(over * RATE)
+    share = np.linspace(0, 1, n)
+    sound[:n] = sound[:n] * np.sqrt(share) + sound[-n:] * np.sqrt(1 - share)
+    return sound[:-n]
+
+
 os.makedirs(OUT, exist_ok=True)
-for make in (knock, pop, whoosh, creak, crash, grow, spread, ignite, ice, crack, tick):
+for make in (knock, pop, whoosh, creak, crash, grow, ignite, ice, crack, tick, wind):
     sound = make()
     sound = sound / np.abs(sound).max() * .85
     end = np.linspace(1, 0, min(300, len(sound)))
-    sound[-len(end):] *= end
+    if make is not wind:
+        sound[-len(end):] *= end
     crushed = sound if make.__name__ in CLEAN else np.round(sound * 400) / 400
     with wave.open(f'{OUT}/{make.__name__}.wav', 'wb') as file:
         file.setnchannels(1)

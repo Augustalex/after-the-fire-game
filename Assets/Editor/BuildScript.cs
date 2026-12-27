@@ -1,7 +1,9 @@
 using System;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEngine;
 
 /// Command line builds: Unity -batchmode -quit -executeMethod BuildScript.Mac -buildOutput <path.app>
 public static class BuildScript
@@ -14,6 +16,24 @@ public static class BuildScript
     public static void Windows() // Needs the "Windows Build Support" module
     {
         Build(BuildTarget.StandaloneWindows64);
+    }
+
+    /// Writes an Xcode project. With -simulator it is for the iPhone simulator. Needs the "iOS Build Support" module
+    public static void iOS()
+    {
+        var sdk = PlayerSettings.iOS.sdkVersion;
+        var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/UI/app_icon.png");
+        PlayerSettings.SetIcons(NamedBuildTarget.iOS,
+            PlayerSettings.GetIconSizes(NamedBuildTarget.iOS, IconKind.Any).Select(_ => icon).ToArray(), IconKind.Any);
+        if (Environment.GetCommandLineArgs().Contains("-simulator")) PlayerSettings.iOS.sdkVersion = iOSSdkVersion.SimulatorSDK;
+        try
+        {
+            Build(BuildTarget.iOS);
+        }
+        finally
+        {
+            PlayerSettings.iOS.sdkVersion = sdk;
+        }
     }
 
     private static void Build(BuildTarget target)

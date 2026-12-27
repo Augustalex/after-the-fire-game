@@ -25,12 +25,23 @@ public class Mood : MonoBehaviour
         public float Density, Intensity, Snowfall, Stars;
     }
 
+    /// Far out on the ice. The air is darker than the snow that flies through it.
+    private static readonly Look Blizzard = new()
+    {
+        Fog = new Color(.6f, .69f, .82f), Density = .075f, Light = new Color(.78f, .87f, 1f), Intensity = .42f,
+        Ambient = new Color(.38f, .43f, .54f), Snowfall = 1f
+    };
+
+    /// Seconds that a flake flies in a storm.
+    private const float GaleLife = 1.1f;
+
     private const string MinimapCamera = "MinimapCamera";
     private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
     private Light _sun;
     private Material _sky;
     private ParticleSystem _snowfall;
+    private ParticleSystem _gale;
     private ParticleSystem _stars;
     private Look _from, _to, _now;
     private float _progress = 1f;
@@ -90,6 +101,7 @@ public class Mood : MonoBehaviour
             if (renderer.name == "InvertCube")
                 _sky = renderer.material;
         _snowfall = CreateSnowfall(flake);
+        _gale = CreateGale();
         _stars = CreateStars();
         _now = _from = _to = Get(Kind.Smoke);
         RenderSettings.ambientMode = AmbientMode.Trilight;
@@ -123,6 +135,20 @@ public class Mood : MonoBehaviour
     public float Haze { get; set; } = 1f;
     private float _haze = 1f;
 
+    /// How much of a snowstorm there is, from 0 to 1. It covers whatever weather there is.
+    public float Storm
+    {
+        get => _storm;
+        set
+        {
+            if (_storm == value) return;
+            _storm = value;
+            Apply();
+        }
+    }
+
+    private float _storm;
+
     public void Set(Kind kind, float seconds = 6f)
     {
         Current = kind;
@@ -135,45 +161,100 @@ public class Mood : MonoBehaviour
 
     private void Update()
     {
-        if (_snowfall && Camera.main) _snowfall.transform.position = Camera.main.transform.position + Vector3.up * 12f;
+        if (_snowfall && Camera.main) MoveSnow(Camera.main.transform.position);
         if (_stars && Camera.main) _stars.transform.position = Camera.main.transform.position;
         if (_haze != Haze)
         {
             _haze = Mathf.MoveTowards(_haze, Haze, Time.deltaTime * .6f);
-            RenderSettings.fogDensity = _now.Density * _haze;
+            Apply();
         }
 
         if (_progress >= 1f) return;
         _progress = Mathf.Min(1f, _progress + Time.deltaTime / _duration);
         var t = Mathf.SmoothStep(0f, 1f, _progress);
-        _now = new Look
-        {
-            Fog = Color.Lerp(_from.Fog, _to.Fog, t), Light = Color.Lerp(_from.Light, _to.Light, t),
-            Ambient = Color.Lerp(_from.Ambient, _to.Ambient, t), Density = Mathf.Lerp(_from.Density, _to.Density, t),
-            Intensity = Mathf.Lerp(_from.Intensity, _to.Intensity, t), Snowfall = Mathf.Lerp(_from.Snowfall, _to.Snowfall, t),
-            Stars = Mathf.Lerp(_from.Stars, _to.Stars, t)
-        };
+        _now = Between(_from, _to, t);
         Apply();
     }
 
+    private static Look Between(in Look from, in Look to, float t) => new()
+    {
+        Fog = Color.Lerp(from.Fog, to.Fog, t), Light = Color.Lerp(from.Light, to.Light, t),
+        Ambient = Color.Lerp(from.Ambient, to.Ambient, t), Density = Mathf.Lerp(from.Density, to.Density, t),
+        Intensity = Mathf.Lerp(from.Intensity, to.Intensity, t), Snowfall = Mathf.Lerp(from.Snowfall, to.Snowfall, t),
+        Stars = Mathf.Lerp(from.Stars, to.Stars, t)
+    };
+
     private void Apply()
     {
-        RenderSettings.fogColor = _now.Fog;
-        RenderSettings.fogDensity = _now.Density * _haze;
-        RenderSettings.ambientSkyColor = _now.Ambient;
-        RenderSettings.ambientEquatorColor = _now.Ambient * .85f;
-        RenderSettings.ambientGroundColor = _now.Ambient * .6f;
-        if (_sky) _sky.SetColor(BaseColor, _now.Fog);
-        if (_sun)
+        var look = _now;
+        look.Density *= _haze;
+        if (_storm > 0f)
         {
-            _sun.color = _now.Light;
-            _sun.intensity = _now.Intensity;
+            look = Between(look, Blizzard, Mathf.Sqrt(_storm));
+            look.Density = Mathf.Lerp(_now.Density * _haze, Blizzard.Density, _storm * _storm);
         }
 
-        if (_stars) _stars.GetComponent<ParticleSystemRenderer>().enabled = _now.Stars > .5f;
+        RenderSettings.fogColor = look.Fog;
+        RenderSettings.fogDensity = look.Density;
+        RenderSettings.ambientSkyColor = look.Ambient;
+        RenderSettings.ambientEquatorColor = look.Ambient * .85f;
+        RenderSettings.ambientGroundColor = look.Ambient * .6f;
+        if (_sky) _sky.SetColor(BaseColor, look.Fog);
+        if (_sun)
+        {
+            _sun.color = look.Light;
+            _sun.intensity = look.Intensity;
+        }
+
+        if (_stars) _stars.GetComponent<ParticleSystemRenderer>().enabled = look.Stars > .5f;
         if (!_snowfall) return;
         var emission = _snowfall.emission;
-        emission.rateOverTime = _now.Snowfall * 500f;
+        emission.rateOverTime = look.Snowfall * 500f;
+    }
+
+    /// It snows wherever the camera is. A storm blows out of the icelands, towards Home.
+    private void MoveSnow(Vector3 camera)
+    {
+        _snowfall.transform.position = camera + Vector3.up * 12f;
+        var wind = Vector3.ProjectOnPlane(-camera, Vector3.up).normalized * Mathf.Lerp(12f, 26f, _storm);
+        var velocity = _gale.velocityOverLifetime;
+        velocity.x = wind.x;
+        velocity.z = wind.z;
+        _gale.transform.position = camera - wind * (GaleLife * .5f);
+        var emission = _gale.emission;
+        emission.rateOverTime = Mathf.Sqrt(_storm) * 2600f;
+    }
+
+    /// Streaks of snow, all around the camera at once, so that nobody can outrun them.
+    private ParticleSystem CreateGale()
+    {
+        var particles = new GameObject("Gale").AddComponent<ParticleSystem>();
+        particles.transform.SetParent(transform);
+        var main = particles.main;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startLifetime = GaleLife;
+        main.startSpeed = 0f;
+        main.startSize = new ParticleSystem.MinMaxCurve(.05f, .15f);
+        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f, .55f), Color.white);
+        main.maxParticles = 4000;
+        var emission = particles.emission;
+        emission.rateOverTime = 0f;
+        var shape = particles.shape;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(36f, 14f, 36f);
+        var wind = particles.velocityOverLifetime;
+        wind.enabled = true;
+        wind.space = ParticleSystemSimulationSpace.World;
+        wind.x = 0f;
+        wind.y = -5f;
+        wind.z = 0f;
+        var renderer = particles.GetComponent<ParticleSystemRenderer>();
+        renderer.sharedMaterial = Story.Instance.assets.smoke;
+        renderer.renderMode = ParticleSystemRenderMode.Stretch;
+        renderer.velocityScale = .025f;
+        renderer.lengthScale = 1f;
+        renderer.maxParticleSize = .08f;
+        return particles;
     }
 
     /// Points of light all over the sky. They stay where they are, however far one goes.
@@ -225,9 +306,9 @@ public class Mood : MonoBehaviour
         var wind = particles.velocityOverLifetime;
         wind.enabled = true;
         wind.space = ParticleSystemSimulationSpace.World;
-        wind.x = new ParticleSystem.MinMaxCurve(-3f);
-        wind.y = new ParticleSystem.MinMaxCurve(0f);
-        wind.z = new ParticleSystem.MinMaxCurve(-1f);
+        wind.x = -3f;
+        wind.y = 0f;
+        wind.z = -1f;
         var renderer = particles.GetComponent<ParticleSystemRenderer>();
         renderer.sharedMaterial = flake;
         renderer.maxParticleSize = .012f;

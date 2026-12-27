@@ -20,7 +20,7 @@ public class StoryTests
         nameof(EveryFriendCanBeReached) or nameof(TwinsBecomeFriends) => Save(("home", Done)),
         nameof(HousesDontBlockTheWay) => Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("twins", Done),
             ("hill", Done), ("mountain", Done), ("stew", Done)),
-        nameof(TinyHillCanBeFinished) => Save(("home", Done), ("carpenter", Done)),
+        nameof(TinyHillCanBeFinished) or nameof(GreenHasItsOwnMusic) => Save(("home", Done), ("carpenter", Done)),
         nameof(MountainCanBeFinished) =>
             Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("twins", Done), ("hill", Done)),
         nameof(FrostEndsInSpring) => Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("twins", Done), ("hill", Done),
@@ -127,6 +127,30 @@ public class StoryTests
         }
 
         Assert.Greater(steps, 5, "The green should spread bit by bit");
+    }
+
+    /// The main tune makes room for the one that belongs to spring, and comes back.
+    [UnityTest, Timeout(100000)]
+    public IEnumerator GreenHasItsOwnMusic()
+    {
+        var hill = Quest("hill");
+        while (hill.Current is not PlantTrees) yield return Finish("hill", hill.Finished + 1);
+        yield return WaitFor(() => !Story.Instance.InScene, 60f, "the scene to end");
+        var main = SfxManager.Instance.GetComponentsInChildren<AudioSource>(true).First(source => source.loop);
+        Assert.IsNull(Story.Instance.Music.Tune, "The main tune should play while trees are planted");
+        Dialogue.AutoAdvance = false;
+        yield return Finish("hill", hill.Finished + 1);
+
+        // The music fades in real time.
+        Time.captureFramerate = 0;
+        yield return WaitFor(() => Story.Instance.InScene, 5f, "the green to spread");
+        yield return Seconds(3f);
+        Assert.IsTrue(Growth.IsBusy, "The green should still be spreading");
+        Assert.AreEqual("spring", Story.Instance.Music.Tune);
+        Assert.AreEqual(0f, main.volume, "The main tune should be silent, so that the two don't clash");
+        yield return WaitFor(() => Story.Instance.Music.Tune == null, 40f, "the main tune to come back");
+        yield return Seconds(3f);
+        Assert.Greater(main.volume, 0f);
     }
 
     [UnityTest, Timeout(300000)]
@@ -304,7 +328,7 @@ public class StoryTests
     public IEnumerator EveryLineFitsInTheBox()
     {
         yield return null;
-        var problems = System.IO.Directory.GetFiles("Assets/Story/Chapters", "*.cs")
+        var problems = System.IO.Directory.GetFiles("Assets/Story/Chapters", "*.cs").Append("Assets/Story/Scripts/IceStorm.cs")
             .SelectMany(System.IO.File.ReadAllLines)
             .SelectMany(line => System.Text.RegularExpressions.Regex.Matches(line, "\"((?:[^\"\\\\]|\\\\.)*)\"")
                 .Select(match => match.Groups[1].Value))

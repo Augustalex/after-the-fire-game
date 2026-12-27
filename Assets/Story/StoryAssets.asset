@@ -73,7 +73,6 @@ MonoBehaviour:
   cheer: {fileID: 8300000, guid: 2b68167e1e8783c43a8b4cc85cbf2cdf, type: 3}
   fireworks: {fileID: 8300000, guid: a57dd5a6901548c43bbcbc6ffe0abbc0, type: 3}
   sounds:
-  - {fileID: 8300000, guid: 3cf57f4ba8bba4f36820c55d267d53ff, type: 3}
   - {fileID: 8300000, guid: a03ef780e25394558bd86980d25f2d72, type: 3}
   - {fileID: 8300000, guid: bd41b7ad89e5c4acd8f6ad0dda8ba705, type: 3}
   - {fileID: 8300000, guid: 2fc5a6772de3e4d2e9976faa273cb312, type: 3}
@@ -88,6 +87,7 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 49d48688e3d5f49b1af999be667419ee, type: 3}
   - {fileID: 8300000, guid: 7499a77d4b1e04d91ae5827a89344357, type: 3}
   - {fileID: 8300000, guid: c023863e2a3cc43cc87917daec4e6906, type: 3}
+  - {fileID: 8300000, guid: 826d044a2fc34984bd757d9b1b0e7ef0, type: 3}
   music:
   - {fileID: 8300000, guid: bb5121f408ffe4c108540a74cdb287cb, type: 3}
   - {fileID: 8300000, guid: 9c40d0e55de744ba6ae6d31b5d59aaf4, type: 3}

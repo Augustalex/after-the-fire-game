@@ -13,7 +13,7 @@ public class Journal : MonoBehaviour
 {
     private const float HoldToRestart = 2f;
     private const int PageWidth = 238;
-    private const int PageHeight = 262;
+    private const int PageHeight = 252;
     private const int MapWidth = 214;
     private const int MapHeight = 222;
     private const int PhotoSize = 60;
@@ -21,6 +21,9 @@ public class Journal : MonoBehaviour
     private static readonly string[] Sizes = {"small", "normal", "large"};
 
     private GameObject _root;
+    private RectTransform _book;
+    private bool _pressesRow;
+    private int _openedIn = -1;
     private readonly Paper[] _tabs = new Paper[Pages.Length];
     private readonly TMP_Text[] _tabTexts = new TMP_Text[Pages.Length];
     private readonly GameObject[] _pictures = new GameObject[Pages.Length];
@@ -52,7 +55,7 @@ public class Journal : MonoBehaviour
         var shade = Ui.Box("Journal", canvas, Vector2.zero, Vector2.one, Vector2.zero, Vector2.one * 20f, new Color(.13f, .08f, .16f, .62f));
         _root = shade.gameObject;
         var middle = Vector2.one * .5f;
-        var book = Ui.Box("Book", shade, middle, middle, new Vector2(0f, -7f), new Vector2(PageWidth * 2 + 12f, PageHeight + 12f));
+        var book = _book = Ui.Box("Book", shade, middle, middle, Vector2.zero, new Vector2(PageWidth * 2 + 12f, PageHeight + 12f));
         for (var i = 0; i < Pages.Length; i++)
         {
             var tab = Ui.Box("Tab", book, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f + i * 74f, 14f), new Vector2(70f, 30f));
@@ -70,7 +73,7 @@ public class Journal : MonoBehaviour
         Paper.Add(right, Ui.Cream, 52);
         _left = Ui.Text("Text", left, Vector2.zero, Vector2.one, new Vector2(1f, -1f), new Vector2(-26f, -24f), Ui.Ink);
         _right = Ui.Text("Text", right, Vector2.zero, Vector2.one, new Vector2(1f, -1f), new Vector2(-26f, -24f), Ui.Ink);
-        _hint = Ui.Text("Hint", shade, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 14f), new Vector2(0f, 12f), Ui.Snow,
+        _hint = Ui.Text("Hint", shade, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 11f), new Vector2(0f, 12f), Ui.Snow,
             TextAlignmentOptions.Center);
 
         for (var i = 0; i < Pages.Length; i++)
@@ -125,11 +128,11 @@ public class Journal : MonoBehaviour
 
         _frame = Ui.Box("Chosen", friends, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(PhotoSize + 12f, PhotoSize + 24f), Ui.Red);
         _photos = Cast.Friends.Select((_, i) => AddPhoto(friends, PhotoSpot(i), i)).ToArray();
-        _bigPhoto = AddPhoto(friends, new Vector2(PageWidth + 88f, 172f), 9);
-        _self = AddPhoto(kotte, new Vector2(24f, 172f), 10);
+        _bigPhoto = AddPhoto(friends, new Vector2(PageWidth + 88f, 162f), 9);
+        _self = AddPhoto(kotte, new Vector2(24f, 162f), 10);
     }
 
-    private static Vector2 PhotoSpot(int i) => new(18f + i % 3 * 75f, 146f - i / 3 * 94f);
+    private static Vector2 PhotoSpot(int i) => new(18f + i % 3 * 75f, 141f - i / 3 * 94f);
 
     /// A photo with a white edge, like the ones that come straight out of the camera.
     private static RawImage AddPhoto(Transform parent, Vector2 position, int seed)
@@ -152,10 +155,13 @@ public class Journal : MonoBehaviour
         photo.enabled = who;
         if (!who) return;
 
-        // Nobody else in the picture, and a proper pose even if they are far away.
-        var others = Cast.Friends.Select(friend => friend.Body.transform)
-            .Append(FindFirstObjectByType<PlayerModeController>().hogRoot.transform).Where(other => other != who)
-            .SelectMany(other => other.GetComponentsInChildren<Renderer>()).Where(part => !part.forceRenderingOff).ToArray();
+        // Nobody else in the picture, no ball of snow, and a proper pose even if they are far away.
+        var player = FindFirstObjectByType<PlayerModeController>();
+        var isKotte = who == player.hogRoot.transform;
+        if (isKotte) player.Pose();
+        var others = Cast.Friends.Select(friend => friend.Body.transform).Append(player.transform).Append(player.ballRoot.transform)
+            .Where(other => other != who).SelectMany(other => other.GetComponentsInChildren<Renderer>())
+            .Where(part => !part.forceRenderingOff && !(isKotte && part.transform.IsChildOf(who))).Distinct().ToArray();
         foreach (var part in others) part.forceRenderingOff = true;
         foreach (var animator in who.GetComponentsInChildren<Animator>())
         {
@@ -170,6 +176,7 @@ public class Journal : MonoBehaviour
         _camera.Render();
         _camera.targetTexture = null;
         foreach (var part in others) part.forceRenderingOff = false;
+        if (isKotte) player.PutBack();
     }
 
     // ---- Opening and turning pages --------------------------------------------------------------
@@ -184,6 +191,7 @@ public class Journal : MonoBehaviour
         Time.timeScale = IsOpen ? 0f : 1f;
         _held = 0f;
         if (!IsOpen) return;
+        _openedIn = Time.frameCount;
         _rows[0] = Mathf.Max(0, Listed.IndexOf(story.Shown));
         Open(0);
     }
@@ -226,7 +234,11 @@ public class Journal : MonoBehaviour
             Open((_page + turn + Pages.Length) % Pages.Length);
         }
 
-        var rows = _page switch {0 => Listed.Count, 1 => _photos.Length, 3 => 6, _ => 1};
+        _pressesRow &= TouchControls.IsTouching;
+        if (TouchControls.Landed is { } finger && Time.frameCount != _openedIn) Touch(finger);
+        if (!IsOpen) return;
+
+        var rows = _page switch {0 => Listed.Count, 1 => _photos.Length, 3 => Options.Length, _ => 1};
         var move = Pressed(Key.S, Key.DownArrow, p => p.dpad.down) ? 1 : Pressed(Key.W, Key.UpArrow, p => p.dpad.up) ? -1 : 0;
         if (move != 0 && rows > 1)
         {
@@ -235,8 +247,8 @@ public class Journal : MonoBehaviour
         }
 
         if (Pressed(Key.E, Key.Enter, p => p.buttonSouth)) Choose();
-        var holding = _page == 3 && _rows[3] == 5 &&
-                      (keys != null && (keys.eKey.isPressed || keys.enterKey.isPressed) || pad != null && pad.buttonSouth.isPressed);
+        var holding = _page == 3 && Options[_rows[3]].act == null &&
+                      (_pressesRow || keys != null && (keys.eKey.isPressed || keys.enterKey.isPressed) || pad != null && pad.buttonSouth.isPressed);
         _held = holding ? _held + Time.unscaledDeltaTime : 0f;
         if (_held > HoldToRestart) Restart();
         else Refresh();
@@ -254,24 +266,62 @@ public class Journal : MonoBehaviour
 
         if (_page != 3) return;
         Tick(1.3f);
-        switch (_rows[3])
+        Options[_rows[3]].act?.Invoke();
+    }
+
+    /// The rows of the settings. The last one has to be held.
+    private (string text, System.Action act)[] Options
+    {
+        get
         {
-            case 0:
-                SetMusic((PlayerPrefs.GetInt("MusicVolume", 10) + 2) % 12);
-                break;
-            case 1:
-                SnowCamera.Speed = SnowCamera.Speed >= 2f ? .5f : SnowCamera.Speed + .25f;
-                break;
-            case 2:
-                Ui.TextSize = (Ui.TextSize + 1) % Sizes.Length;
-                break;
-            case 3:
-                Screen.fullScreen = !Screen.fullScreen;
-                break;
-            case 4:
-                Quit();
-                break;
+            var music = PlayerPrefs.GetInt("MusicVolume", 10);
+            var options = new List<(string, System.Action)>
+            {
+                ($"Music: {(music == 0 ? "off" : music * 10 + "%")}", () => SetMusic((music + 2) % 12)),
+                ($"Camera speed: {SnowCamera.Speed * 100f:0}%", () => SnowCamera.Speed = SnowCamera.Speed >= 2f ? .5f : SnowCamera.Speed + .25f),
+                ($"Text: {Sizes[Ui.TextSize]}", () => Ui.TextSize = (Ui.TextSize + 1) % Sizes.Length)
+            };
+
+            // A phone has only one size, and its own way to leave.
+            if (!Application.isMobilePlatform)
+            {
+                options.Add(($"Full screen: {(Screen.fullScreen ? "on" : "off")}", () => Screen.fullScreen = !Screen.fullScreen));
+                options.Add(("Save and quit", Quit));
+            }
+
+            options.Add((_held > 0f ? $"Starting over {new string('.', (int) (_held * 5f))}" : "Start over (hold)", null));
+            return options.ToArray();
         }
+    }
+
+    /// A finger on a tab turns to that page, and one on a row chooses it. Beside the book it closes it.
+    private void Touch(Vector2 finger)
+    {
+        var tab = System.Array.FindIndex(_tabs, sheet => Ui.IsOver((RectTransform) sheet.transform.parent, finger, 2f));
+        if (tab >= 0 && !Ui.IsOver(_book, finger))
+        {
+            Tick(1.1f);
+            Open(tab);
+            return;
+        }
+
+        if (!Ui.IsOver(_book, finger, 4f))
+        {
+            Toggle();
+            return;
+        }
+
+        var row = -1;
+        if (_page == 1) row = System.Array.FindIndex(_photos, photo => Ui.IsOver((RectTransform) photo.transform.parent, finger, 3f));
+        else if (_page is 0 or 3 && Ui.IsOver(_left.rectTransform, finger) && TMP_TextUtilities.FindNearestLink(_left, finger, null) is >= 0 and var link)
+            row = int.Parse(_left.textInfo.linkInfo[link].GetLinkID());
+        if (row < 0) return;
+
+        var again = _rows[_page] == row;
+        _rows[_page] = row;
+        _pressesRow = true;
+        if (_page == 3 || _page == 0 && again) Choose();
+        else Tick(1f);
     }
 
     private static void SetMusic(int volume)
@@ -299,7 +349,15 @@ public class Journal : MonoBehaviour
 
     private void Refresh()
     {
-        _hint.text = Ui.Keys(_page switch
+        if (TouchControls.IsUsed)
+            _hint.text = _page switch
+            {
+                0 => "Tap a task to read about it, and once more to follow it. Tap beside the book to close it",
+                1 => "Tap a photo to read about a friend. Tap beside the book to close it",
+                3 => "Tap a row to change it. Tap beside the book to close it",
+                _ => "Tap beside the book to close it"
+            };
+        else _hint.text = Ui.Keys(_page switch
         {
             0 => "W/S choose     {use} follow     A/D turn page     {book} close",
             1 => "W/S choose     A/D turn page     {book} close",
@@ -333,7 +391,7 @@ public class Journal : MonoBehaviour
             var chosen = i == _rows[0];
             var mark = quest.IsDone ? Ui.Paint("\u2713", Ui.Green) : quest == Story.Instance.Shown ? Ui.Paint("\u25ba", Ui.Red) : "\u25a1";
             var name = chosen ? Ui.Paint(quest.Name, Ui.Red) : quest.IsDone ? Ui.Paint(quest.Name, Ui.Faded) : quest.Name;
-            text.Append($"{mark} {name}\n");
+            text.Append($"<link=\"{i}\">{mark} {name}</link>\n");
             if (!chosen) continue;
 
             text.Append($"<indent=11><size=100%>{Ui.Paint(quest.Why ?? "", Ui.Faded)}\n");
@@ -401,8 +459,9 @@ public class Journal : MonoBehaviour
                    Heading("What the snow can do") +
                    "Roll in fresh snow and the ball grows. Lay it down and it stays: walls, ramps, towers. Packed tracks are fast.";
         var right = Heading("What I can do") +
-                    Skill(true, "Roll", "{move}, and {fast} to go faster") + Skill(true, "Jump", "{jump}, longer for higher") +
-                    Skill(true, "Dig", "Hold {dig} (or C)") + Skill(true, "Lay snow", "Hold {build} (or right click)") +
+                    Skill(true, "Roll", TouchControls.IsUsed ? "{move}. Push it far out to go faster" : "{move}, and {fast} to go faster") + Skill(true, "Jump", "{jump}, longer for higher") +
+                    Skill(true, "Dig", TouchControls.IsUsed ? "Hold {dig}" : "Hold {dig} (or C)") +
+                    Skill(true, "Lay snow", TouchControls.IsUsed ? "Hold {build}" : "Hold {build} (or right click)") +
                     Skill(true, "Stand up, roll up, talk", "{use}") + Skill(true, "Plant a pine cone", "{throw} on grass, standing up") +
                     Skill(story.CanDive, "Dive", "Jump, then {use} in the air. Digs deep") +
                     Skill(story.CanThrow, "Throw snow", "{throw} as a ball") +
@@ -412,17 +471,11 @@ public class Journal : MonoBehaviour
 
     private (string, string) WriteSettings()
     {
-        var music = PlayerPrefs.GetInt("MusicVolume", 10);
-        var rows = new[]
-        {
-            $"Music: {(music == 0 ? "off" : music * 10 + "%")}", $"Camera speed: {SnowCamera.Speed * 100f:0}%", $"Text: {Sizes[Ui.TextSize]}",
-            $"Full screen: {(Screen.fullScreen ? "on" : "off")}", "Save and quit",
-            _held > 0f ? $"Starting over {new string('.', (int) (_held * 5f))}" : "Start over (hold)"
-        };
-        var left = Heading("Settings") + "\n" +
-                   string.Join("\n\n", rows.Select((row, i) => i == _rows[3] ? $"{Ui.Paint("\u25ba " + row, Ui.Red)}" : $"   {row}"));
-        var right = Heading("Good to know") + "\nThe game saves by itself.\n\nPress {next} while playing to unfold the note, and again to " +
-                    "follow another task.\n\nStarting over throws away your islands and all your tracks in the snow.\n\n\n" +
+        var left = Heading("Settings") + "\n" + string.Join("\n\n", Options.Select((option, i) =>
+            $"<link=\"{i}\">{(i == _rows[3] ? Ui.Paint("\u25ba " + option.text, Ui.Red) : "   " + option.text)}</link>"));
+        var right = Heading("Good to know") + "\nThe game saves by itself.\n\n" + (TouchControls.IsUsed ? "Tap" : "Press") +
+                    " {next} while playing to unfold the note, and again to follow another task.\n\n" +
+                    "Starting over throws away your islands and all your tracks in the snow.\n\n\n" +
                     Heading("Made by") + "\nArt: Johan\nCode and design: August\nMusic, sound and effects: Jonas\n" +
                     "More music: PeriTune, Kevin MacLeod, HorrorPen and Otto Halm\u00e9n";
         return (left, Ui.Keys(right));

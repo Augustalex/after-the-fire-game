@@ -34,7 +34,7 @@ public partial class Story
             "Kotte: It smells funny. Is it the pot?",
             "Maj: The pot is cold. It isn't us, little one. Come. You had better see it for yourself.");
         yield return new Scene(SeeTheFires).For(FindTheLadle);
-        yield return new GrowBall("Press {use} to roll up, and roll in the snow to grow", .6f).For(FindTheLadle);
+        yield return new GrowBall("Set off with {move} to roll up, and roll in the snow to grow", .6f).For(FindTheLadle);
         yield return new DigUp("Roll to the flag and hold {dig} to dig up the ladle", "Ladle", LadleSpot.x, LadleSpot.y, .9f).For(FindTheLadle);
 
         yield return new Talk(Cast.Maj, "Take the ladle to Maj",

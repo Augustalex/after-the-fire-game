@@ -91,7 +91,7 @@ public class Dialogue : MonoBehaviour
             }
 
             _text.maxVisibleCharacters = int.MaxValue;
-            _next.text = _pagesTurned < PagesWithKey ? Ui.Keys("{use}") + " \u25bc" : "\u25bc";
+            _next.text = _pagesTurned < PagesWithKey ? (TouchControls.IsUsed ? Ui.Paint("TAP", Ui.Red) : Ui.Keys("{use}")) + " \u25bc" : "\u25bc";
             yield return null;
             while (!Ui.ConfirmPressed && !AutoAdvance) yield return null;
             _pagesTurned++;
@@ -149,10 +149,11 @@ public class Dialogue : MonoBehaviour
     private void PlaceScrap()
     {
         var canvas = Ui.Canvas.rect.size;
+        var edge = Ui.Edge;
         var size = _scrap.sizeDelta;
         var spot = Vector2.zero;
         var visible = Ui.Curtain < .5f && _speaker?.Place is { } place && Ui.Locate(place + Vector3.up * HeadHeight, out spot) &&
-                      spot.x > Edge && spot.x < canvas.x - Edge && spot.y > 20f && spot.y < canvas.y + 20f;
+                      spot.x > edge.left + Edge && spot.x < canvas.x - edge.right - Edge && spot.y > 20f && spot.y < canvas.y + 20f;
         _tail.gameObject.SetActive(visible);
         if (!visible)
         {
@@ -162,7 +163,7 @@ public class Dialogue : MonoBehaviour
 
         // The scrap leans to the side of the speaker where there is room, so that faces stay visible.
         var half = size.x * .5f;
-        var x = Mathf.Clamp(spot.x, Edge + half, canvas.x - Edge - half);
+        var x = Mathf.Clamp(spot.x, edge.left + Edge + half, canvas.x - edge.right - Edge - half);
         var y = Mathf.Clamp(spot.y + 9f, 20f, canvas.y - Edge - size.y);
         _scrap.anchoredPosition = new Vector2(Mathf.Round(x), Mathf.Round(y));
         _tail.anchoredPosition = new Vector2(Mathf.Round(Mathf.Clamp(spot.x - x + half, 14f, size.x - 14f)), 2f);

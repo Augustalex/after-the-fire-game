@@ -102,6 +102,20 @@ public class EntityConverter
     }
 
     /// A trigger collider becomes a zone that reports when the player enters and leaves.
+    /// People notice who stands beside or behind them too, and not only within the box in front of them.
+    public static Zone CreateMeeting(UnityEngine.BoxCollider box, Transform frame = null)
+    {
+        const float reach = 1.8f;
+        var zone = CreateZone(box, frame);
+        float3 person = frame ? Vector3.zero : box.transform.position;
+        var middle = math.rotate(math.conjugate(zone.Rotation), zone.Center - person);
+        var least = math.min(middle - zone.Extents, new float3(-reach, float.MaxValue, -reach));
+        var most = math.max(middle + zone.Extents, new float3(reach, float.MinValue, reach));
+        zone.Extents = (most - least) * .5f;
+        zone.Center = person + math.rotate(zone.Rotation, (least + most) * .5f);
+        return zone;
+    }
+
     public static Zone CreateZone(UnityEngine.BoxCollider box, Transform frame = null)
     {
         var center = box.transform.TransformPoint(box.center);

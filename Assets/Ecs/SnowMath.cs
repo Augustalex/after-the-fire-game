@@ -74,6 +74,9 @@ namespace AfterTheFire
 
         private static int Round(float f) => f >= 0 ? (int) (f + .5f) : (int) (f - .5f);
 
+        /// Metres from the middle of the world to where the snow thins out and the ice begins.
+        public const float SnowEnds = 500f;
+
         /// Undisturbed snow height at a world position.
         public static float GroundHeight(float2 world, in SnowSettings settings)
         {
@@ -84,7 +87,7 @@ namespace AfterTheFire
 
             // The world slopes down into the sea far from the centre.
             const float slope = .15f;
-            var height = math.max(-10f, math.min(noise, 500f * slope - math.length(world) * slope));
+            var height = math.max(-10f, math.min(noise, SnowEnds * slope - math.length(world) * slope));
             for (var i = 0; i < settings.Drifts.Length; i++)
                 height = settings.Drifts[i].IsDune
                     ? height + DuneHeight(world, settings.Drifts[i])

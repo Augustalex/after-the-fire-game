@@ -177,6 +177,20 @@ public class PlayerModeController : MonoBehaviour
             new Vector3(1f + gone * .3f, 1f - gone, 1f + gone * .3f) * (_heapRadius * 2f), _snowRadius > 0f);
     }
 
+    /// Stands up for a photo, also out of the ball, until the next picture on the screen.
+    public void Pose()
+    {
+        if (!_isBall) return;
+        _body.Snap(false);
+        var feet = ballRoot.transform.position + Vector3.down * (ballRoot.transform.localScale.y * .5f);
+        _body.Place(feet + Vector3.up * _body.Height, _heading, 0f);
+    }
+
+    public void PutBack()
+    {
+        if (_isBall) _body.Snap(true);
+    }
+
     public void ShowBall() => ballRoot.SetActive(true);
 
     public void ShowWalking() => ballRoot.SetActive(false);

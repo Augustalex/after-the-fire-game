@@ -198,7 +198,7 @@ public static class PlayBot
     }
 
     /// A spot on the island itself. On top of the NPC doesn't count as standing on the island.
-    private static Vector3 GroundBeside(Transform npc)
+    public static Vector3 GroundBeside(Transform npc)
     {
         var physics = Entities.CreateEntityQuery(typeof(PhysicsWorldSingleton)).GetSingleton<PhysicsWorldSingleton>();
         for (var angle = 0; angle < 360; angle += 30)
