@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AfterTheFire;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
@@ -14,12 +15,20 @@ using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
 [DefaultExecutionOrder(-60)]
 public class TouchControls : MonoBehaviour
 {
-    // The stick. Pushing it far out makes the ball go faster.
-    private const float Reach = 32f;
-    private const float FarOut = 1.45f;
-    private const float NoLongerFarOut = 1.2f;
-    private const float Leash = 1.8f;
-    private const float DeadZone = .14f;
+    // The stick is about a centimetre from the middle to the edge on a phone. Pushing it well past the edge makes the ball go
+    // faster, and that has to be on purpose.
+    private const float Reach = 46f;
+    private const float FarOut = 1.6f;
+    private const float NoLongerFarOut = 1.3f;
+    private const float Leash = 1.9f;
+    private const float DeadZone = .1f;
+
+    /// Small pushes are for steering with care.
+    private const float Gentle = 1.5f;
+
+    /// A thumb is less exact than a keyboard or a gamepad, so the ball rolls slower for those who touch.
+    private const float Calm = .72f;
+    private const float CalmSprint = .84f;
     private const float StickZone = .42f;
 
     /// A thumb on a button only looks around once it has moved this far.
@@ -35,6 +44,9 @@ public class TouchControls : MonoBehaviour
 
     /// The player holds a screen in their hands, and not a keyboard or a gamepad.
     public static bool IsUsed { get; private set; }
+
+    /// How fast the ball rolls and sprints, compared to other ways of playing. Races go by it too.
+    public static float2 Pace => IsUsed ? new float2(Calm, CalmSprint) : 1f;
 
     /// Looking through the telescope: only the stick and the hand are needed.
     public static bool Telescope { get; set; }
@@ -207,6 +219,7 @@ public class TouchControls : MonoBehaviour
         Forget();
         var touches = Touch.activeTouches;
         NoticeWhatIsUsed(touches.Count > 0);
+        if (GameWorld.IsAlive) SetPace();
         var shown = IsShown;
         if (shown != _root.activeSelf)
         {
@@ -234,6 +247,13 @@ public class TouchControls : MonoBehaviour
         Confirmed = UsePressed;
         Steer();
         foreach (var button in _buttons) button.Face.color = button.Fingers > 0 ? Ui.Sun : Resting;
+    }
+
+    private static void SetPace()
+    {
+        using var query = GameWorld.Entities.CreateEntityQuery(typeof(BallSettings));
+        if (math.all(query.GetSingleton<BallSettings>().Pace == Pace)) return;
+        query.GetSingletonRW<BallSettings>().ValueRW.Pace = Pace;
     }
 
     private static void NoticeWhatIsUsed(bool touches)
@@ -345,7 +365,7 @@ public class TouchControls : MonoBehaviour
                 push = push.normalized * Leash;
             }
 
-            var strength = Mathf.InverseLerp(DeadZone, 1f, push.magnitude);
+            var strength = Mathf.Pow(Mathf.InverseLerp(DeadZone, 1f, push.magnitude), Gentle);
             Stick = push.normalized * strength;
             GoFast(push.magnitude > (_fast ? NoLongerFarOut : FarOut));
         }

@@ -53,12 +53,12 @@ The simulation runs in Unity Entities and Unity Physics:
 - `Assets/Story` holds the story. Each file in `Chapters` is one quest line, written from top to bottom as a list of steps with their dialogue. `Scripts/Step.cs` has the kinds of steps. Steps are saved by number, so when you add or remove one in the middle of a chapter, raise the version in `SaveGame.cs` and say there how to move old saved games.
 - `Story.cs` and its parts run it all: `StoryCamera.cs` has the title screen, the cutscenes and the camera of conversations. The text, the notes and the book are drawn on paper made by `Paper.cs`, on a canvas of 640x360.
 - `Art/pixel_font.py` makes the handmade pixel font, `Assets/Story/Font/Kotte.ttf`. Run it with Python 3 and fontTools.
-- `Art/story_props.py` makes the story's models in Blender. Run it with `Blender -b --factory-startup -P Art/story_props.py`, and then choose After the Fire > Rebuild story assets in Unity. `Art/story_sounds.py` makes the small sounds, with Python 3 and numpy.
+- `Art/story_props.py` makes the story's models in Blender. Run it with `Blender -b --factory-startup -P Art/story_props.py`, and then choose After the Fire > Rebuild story assets in Unity. `Art/story_sounds.py` makes the small sounds, with Python 3 and numpy. `Art/green_music.py` makes the music of an island that turns green. `Island.cs` lets the green spread in time with it.
 - `StoryBuilding.cs` has what the player gets to watch: handing things over, buildings that go up, and islands that turn green. `Growth.cs` paints ash and grass on a map of the world, and `Shaders/Growth.hlsl` draws that on the islands. `FarSnow.cs` draws all the snow in the world where no tiles are loaded, so that the world doesn't end when the air is clear. `Mood.cs` tells `WorldStreamingSystem` how far one can see through the haze, and islands and trees are put there before they come into sight.
 - `RockGround.cs` evens out the islands, which are made of flat triangles, so that the ball rolls as smoothly there as in the snow.
 - `IceStorm.cs` is the end of the world. The snow ends 500 m from the middle (`SnowMath.SnowEnds`), nobody lives on the ice beyond it, and a storm sends whoever goes too far back to Home.
 
-- `TouchControls.cs` draws the stick and the buttons for touch screens and reads the fingers. `Ui.Keys` names the keys, buttons or touch controls in the texts, whichever the player uses.
+- `TouchControls.cs` draws the stick and the buttons for touch screens and reads the fingers. `Ui.Keys` names the keys, buttons or touch controls in the texts, whichever the player uses. The ball rolls slower for those who touch, and races are fitted to that.
 
 For iPhone and iPad, install Unity's iOS Build Support. This writes an Xcode project (leave out `-simulator` for a real phone):
 

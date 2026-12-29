@@ -72,6 +72,11 @@ namespace AfterTheFire
         public float RiseGravity, FallGravity, JumpHeight, SlamJumpHeight, JumpBuffer, CoyoteTime, SlamSpeed;
         public float HitStunTime, HitBounce;
 
+        /// Shares of the roll and sprint speeds. Lower for those who steer with a thumb.
+        public float2 Pace;
+
+        public float TopSpeed(bool sprint) => sprint ? SprintSpeed * Pace.y : RollSpeed * Pace.x;
+
         public float MaxScale;
         public bool CanSlam;
         public bool CanThrow;

@@ -125,7 +125,7 @@ public class BigRace : Step
         var who = new[] {Cast.Bo, Cast.Tuva, Cast.Saga, Cast.Ture};
         for (var i = 0; i < who.Length; i++)
         {
-            var racer = new Racer(who[i], lanes[i], i switch {0 => 19f, 1 => 21.1f, 2 => 20f, _ => 20.5f} * (1f - Kindness * _lost), i);
+            var racer = new Racer(who[i], lanes[i], i switch {0 => 19f, 1 => 21.1f, 2 => 20f, _ => 20.5f} * (1f - Kindness * _lost) * TouchControls.Pace.y, i);
             racer.Stand(this);
             _racers.Add(racer);
         }

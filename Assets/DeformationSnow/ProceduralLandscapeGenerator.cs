@@ -141,7 +141,7 @@ public class ProceduralLandscapeGenerator : MonoBehaviour
 
     private static BallSettings CreateBallSettings(PlayerData data) => new BallSettings
     {
-        RollSpeed = data.rollSpeed, SprintSpeed = data.sprintSpeed, BuildSpeed = data.buildSpeed,
+        Pace = 1f, RollSpeed = data.rollSpeed, SprintSpeed = data.sprintSpeed, BuildSpeed = data.buildSpeed,
         DigSpeed = data.digSpeed, Acceleration = data.acceleration, TurnAcceleration = data.turnAcceleration, Braking = data.braking, AirAcceleration = data.airAcceleration,
         RiseGravity = data.riseGravity, FallGravity = data.fallGravity, JumpHeight = data.jumpHeight,
         SlamJumpHeight = data.slamJumpHeight, JumpBuffer = data.jumpBuffer, CoyoteTime = data.coyoteTime,

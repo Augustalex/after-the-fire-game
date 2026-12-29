@@ -81,12 +81,18 @@ public class TouchTests
         var left = new Vector2(Screen.width * .2f, Screen.height * .3f);
         // It may push before the game has even noticed it, when a picture takes long.
         Touch(1, TouchPhase.Began, left);
-        Touch(1, TouchPhase.Moved, left + Vector2.up * (30f * unit));
+        Touch(1, TouchPhase.Moved, left + Vector2.up * (23f * unit));
         yield return Seconds(1f);
-        Assert.Greater(math.length(Input.Move), .8f, "The stick should steer");
-        Assert.IsFalse(Input.Sprint);
+        Assert.That(math.length(Input.Move), Is.InRange(.15f, .4f), "Halfway out should be slow");
+        Touch(1, TouchPhase.Moved, left + Vector2.up * (60f * unit));
+        yield return Seconds(1f);
+        Assert.Greater(math.length(Input.Move), .95f, "The stick should steer");
+        Assert.IsFalse(Input.Sprint, "A bit past the edge is not on purpose");
         Assert.Greater(math.distance(from.xz, Position.xz), 3f, "The ball should roll");
-        Touch(1, TouchPhase.Moved, left + Vector2.up * (54f * unit));
+        var speed = math.length(GameWorld.GetPlayer<Unity.Physics.PhysicsVelocity>().Linear.xz);
+        Debug.Log($"TEST rolling by touch: {speed:0.0} m/s");
+        Assert.Less(speed, 11.5f, "A thumb should not have to steer at full speed");
+        Touch(1, TouchPhase.Moved, left + Vector2.up * (80f * unit));
         yield return Seconds(.2f);
         Assert.IsTrue(Input.Sprint, "Far out should be faster");
 
@@ -140,7 +146,7 @@ public class TouchTests
         {
             Assert.Less(Time.time, end, "The thumb should get Kotte to Maj");
             var way = Quaternion.Euler(0f, -camera.Yaw, 0f) * Way();
-            Touch(1, TouchPhase.Moved, left + new Vector2(way.x, way.z).normalized * (20f * unit));
+            Touch(1, TouchPhase.Moved, left + new Vector2(way.x, way.z).normalized * (36f * unit));
             yield return null;
         }
 

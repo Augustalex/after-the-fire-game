@@ -825,7 +825,7 @@ public class Race : Step
     public Race(string title, float seconds, params Vector2[] gates)
     {
         Title = title;
-        _seconds = seconds;
+        _seconds = seconds / TouchControls.Pace.y;
         Gates = gates.Select(gate => Story.NaturalGround(gate.x, gate.y)).ToArray();
         _posts = new GameObject[Gates.Length];
     }

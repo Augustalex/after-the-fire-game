@@ -314,7 +314,7 @@ namespace AfterTheFire
             var grip = ClimbGrip * uphill * surface.Traction * hold;
             velocity += (gravity - normal * math.dot(gravity, normal)) * ((1f - grip) * deltaTime);
 
-            var topSpeed = (input.Sprint ? settings.SprintSpeed : settings.RollSpeed) * surface.SpeedFactor *
+            var topSpeed = settings.TopSpeed(input.Sprint) * surface.SpeedFactor *
                            math.lerp(1f, 1.15f, ball.Growth);
 
             // Building takes care: the ball slows down while it lays snow, so ramps get steep enough to use.
@@ -368,7 +368,7 @@ namespace AfterTheFire
             var speed = math.length(flat);
             var strength = math.length(move);
             if (strength <= .05f) return;
-            var top = math.max(input.Sprint ? settings.SprintSpeed : settings.RollSpeed, speed);
+            var top = math.max(settings.TopSpeed(input.Sprint), speed);
             velocity.xz = Approach(new float3(flat.x, 0f, flat.y), new float3(move.x, 0f, move.y) * top,
                 settings.AirAcceleration * deltaTime).xz;
         }
