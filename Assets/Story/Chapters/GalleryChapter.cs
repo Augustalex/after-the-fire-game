@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-/// Saga paints with whatever there is, and there is snow. She believes that her twin left her to the fire.
+/// Saga paints with whatever there is, and there is snow. She saw her twin cut down the bridge, and doesn't know why.
 public partial class Story
 {
     private const string DrawASun = "Draw a sun in the snow";
@@ -21,26 +21,25 @@ public partial class Story
 
         yield return GoToIsland("Follow the smoke north, to the Gallery", island.name, 48f).For(SaveTheTrees);
         yield return new Scene(() => Arrive(island.name, 19f, 10f,
-            "Saga: Who's that? If you're another fire, I've got nothing left to burn!",
-            "Kotte: I'm Kotte! How do I get up to you?",
-            "Saga: There used to be a bridge. Now there's only the big snowdrift in the west. It goes all the way up!")).For(SaveTheTrees);
+            "Saga: Hello? Is somebody there? Everything up here is burning!",
+            "Kotte: It's me, Kotte! How do I get up to you?",
+            "Saga: The bridge is gone! Go around to the west. There's a big snowdrift that goes all the way up!")).For(SaveTheTrees);
 
         yield return new PutOutFires(island, "Roll up the drift in the west, and put out the fires").For(SaveTheTrees);
-        Cast.Saga.Chat("Grey. Everything is grey. Do you know how many greys there are? Eleven.", "Don't step in the... never mind.");
+        Cast.Saga.Chat("You don't have any paint on you, do you? No, of course not.", "Careful. The ground is still warm.");
         yield return new Talk(Cast.Saga, "Talk to Saga",
-            "Saga: Forty paintings. Forty! I had just got the light right in the last one.",
-            "Kotte: I'm sorry. What was it of?",
-            "Saga: The sun. I always paint the sun. Somebody has to, in winter.",
-            "Saga: No canvas, no paint... Wait. Look down there. It's white. It's flat. It's ENORMOUS.",
-            "Saga: Kotte, you leave a line wherever you roll. Go and draw me a sun!").For(DrawASun);
+            "Saga: Thank you. I didn't think anybody would come.",
+            "Kotte: What about your paintings?",
+            "Saga: All forty burned, and the paint too. I was in the middle of one of the sun.",
+            "Saga: You leave a line in the snow when you roll, don't you? Could you draw me a sun, down there? A really big one.").For(DrawASun);
 
         yield return new Draw("Roll through the lights to draw a sun", Sun(SunSpot)).For(DrawASun);
         yield return new Scene(LookAtTheSun).For(DrawASun);
 
         yield return new Talk(Cast.Saga, "Ask Saga what she thinks",
-            "Saga: It's crooked. It's wonderful. You can see it from the clouds!",
-            "Saga: Paint burns. Snow melts. So you make the next one. That's all art is.",
-            "Saga: Now something with a face. I miss having company. Bring me snow, a lot of it. Big one first!").For(MakeASnowman);
+            "Saga: It's a bit crooked. I like it.",
+            "Saga: And I can see all of it from up here.",
+            "Saga: It's lonely here without the bridge. Could you make me a snowman, for company? Start with the biggest ball.").For(MakeASnowman);
 
         var spot = NaturalGround(SnowmanSpot.x, SnowmanSpot.y);
         yield return new LeaveBall("Leave a big ball for the snowman's belly", spot, .8f).For(MakeASnowman);
@@ -54,11 +53,12 @@ public partial class Story
         Teach(Skill.BigBall);
 
         yield return new Talk(Cast.Saga, "Show Saga the snowman",
-            "Saga: Ha! He looks like Bo. Same nose. Same terrible hat.",
-            "Kotte: Bo says the mill turns again.",
-            "Saga: Bo. Do you know what I found at the end of my cliff? Ropes. Cut ropes. With an axe.",
-            "Saga: The fire was coming and my own twin cut the bridge. He left me here, Kotte.",
-            "Saga: ...Plant something green for me, please. I can't look at all this grey.").For(PlantAForest);
+            "Saga: He looks like my brother. It's the nose.",
+            "Kotte: I've just been to see Bo. He says that the mill is turning again.",
+            "Saga: Good. ...Did he tell you that he cut down our bridge?",
+            "Kotte: Bo did? Why?",
+            "Saga: I don't know. His island caught fire first, and I ran to help him. And there he was on the bridge, with his axe. Then it fell.",
+            "Saga: I don't want to think about it. Could you plant some trees here? It's so grey.").For(PlantAForest);
         yield return new PlantTrees(island, "Plant pine cones at the Gallery").For(PlantAForest);
         Bloom(-95f, 138f, 30f, 52f, 45, 12);
         WatchTheGreen(island);
@@ -66,12 +66,12 @@ public partial class Story
         Construct("Sculpture", SculptureSpot, 120f, 1.1f, .5f, 1.6f);
 
         yield return new Talk(Cast.Saga, "Show Saga the green",
-            "Saga: Green number one. Thank you. I'd forgotten it.",
-            "Saga: Here's my fattest beetle for Maj. And here is a letter for Bo.",
-            "Saga: He can read it himself. I am not going to shout across a gap.").For(PlantAForest);
+            "Saga: That's so much better. Thank you, Kotte.",
+            "Saga: Here's a beetle for Maj's stew.",
+            "Saga: And I've written a letter to Bo. I want to know why he cut down the bridge. Could you take it to him?").For(PlantAForest);
         GiveBeetle(Cast.Saga);
         Learned("letter written");
-        Cast.Saga.Chat("Did he read it? Did he say anything? I don't care. What did he say?", "I'm painting. I'm not sulking. It's a blue painting.");
+        Cast.Saga.Chat("Has Bo read the letter? What did he say?", "I've started on a new painting. It's mostly blue so far.");
     }
 
     /// A circle with rays, about 30 m wide.

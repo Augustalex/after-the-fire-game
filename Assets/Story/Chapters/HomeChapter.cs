@@ -69,7 +69,7 @@ public partial class Story
             "Maj: The others will have to hold on a little longer. One island at a time, Kotte. And be kind. They've had a bad night.")
             .For(GoOutAndHelp);
         Learned("sent out");
-        Cast.Maj.Chat("One island at a time.", "Is Bo still grumpy? He was born grumpy. Half an hour before Saga.",
+        Cast.Maj.Chat("One island at a time.", "Bo and Saga are twins, you know. Bo is half an hour older.",
             "Lost? Look in your book. I taught you to read for a reason.", "I found soot on your scarf. Funny, that. It wasn't there yesterday.");
     }
 
@@ -182,7 +182,7 @@ public partial class Story
         yield return SeeIsland("Island_1", 24f, 11f);
         yield return Say("Maj: Carpenter's Island. Bo has all his wood there. Had.");
         yield return SeeIsland("Island_2", 24f, 12f);
-        yield return Say("Maj: The Gallery. All of Saga's paintings.");
+        yield return Say("Maj: The Gallery. That's where Saga lives, Bo's twin sister. All her paintings are there.");
         yield return SeeIsland("Island_3", 28f, 12f);
         yield return Say("Maj: Tiny Hill. And Tuva all alone there. Even Mt. Winter is burning, right up to the top.",
             "Maj: Every island. Every one but ours.");

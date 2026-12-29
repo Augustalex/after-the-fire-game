@@ -443,7 +443,7 @@ public class Journal : MonoBehaviour
         var space = new string('\n', 8);
         if (!friend.HasMet) return space + "Someone I haven't talked to yet. " + (friend.Clue ?? "");
         var quest = Story.Instance.Quests.Where(q => q.Friend == friend && q.HasBegun).OrderBy(q => !q.IsVisible).FirstOrDefault();
-        return space + Heading(friend.Name) + (Story.Instance.Knows("twins are friends") ? friend.About.Replace("They aren't talking.", "They never stop talking now.") : friend.About) +
+        return space + Heading(friend.Name) + (Story.Instance.Knows("twins are friends") ? friend.About.Replace("They haven't talked since the night of the fire.", "They have breakfast together now.") : friend.About) +
                (friend.LastWords == null ? "" : $"\n\n{Ui.Paint($"\"{friend.LastWords}\"", Ui.Faded)}") +
                (quest is {IsVisible: true} ? $"\n\n{Task(quest)}" : "");
     }

@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-/// The truth about the bridge between the twins.
+/// Why Bo cut down the bridge: to keep the fire away from Saga. It got there anyway, and then she couldn't get away.
 public partial class Story
 {
     private const string TakeTheLetter = "Take the letter to Bo";
-    private const string TellSaga = "Tell Saga the truth";
-    private const string MendTheBridge = "Mend the bridge";
+    private const string TellSaga = "Tell Saga why";
+    private const string MendTheBridge = "Build a new bridge";
 
     private const int LogsForBridge = 9;
 
@@ -20,25 +20,23 @@ public partial class Story
 
         yield return When("letter written");
         yield return new Talk(Cast.Bo, "Take Saga's letter to Bo",
-            "Kotte: This is from Saga.",
-            "Bo: 'Dear Bo. I found the ropes. They didn't burn. They were cut. I saw your axe marks.'",
-            "Bo: 'You left me on the other side with the fire. Don't come here. Saga.'",
-            "Kotte: ...Is it true? Did you cut the bridge?",
-            "Bo: Yes.",
-            "Bo: The fire was running along it, Kotte. Straight at her. The planks were burning under my feet.",
-            "Bo: She would have come over to help me. She'd have run right into it. You know how she is.",
-            "Bo: So I cut it. Better she hates me over there than... than the other thing.",
-            "Kotte: You have to tell her!",
-            "Bo: I'm no good with words. You tell her. Show her this. It's my sleeve. What's left of it.").For(TakeTheLetter);
+            "Kotte: I've got a letter for you. It's from Saga.",
+            "Bo: 'Dear Bo. Why did you cut down the bridge? Saga.'",
+            "Bo: ...",
+            "Bo: The fire was on it. It was on its way over to her. I thought that if there was no bridge, it couldn't get there.",
+            "Kotte: But the Gallery burned too.",
+            "Bo: I know. It jumped across anyway. And then she couldn't get away from it, because I had cut down the bridge.",
+            "Kotte: You were trying to help her. You should tell her that.",
+            "Bo: I don't know how. Could you do it?").For(TakeTheLetter);
 
         yield return new Talk(Cast.Saga, "Tell Saga what Bo said",
-            "Kotte: He did cut the bridge. The fire was on it. It was coming for you.",
-            "Kotte: He stood on the burning planks and chopped. This is what's left of his sleeve.",
-            "Saga: ...",
-            "Saga: He knew I'd come running. Of course I would have. The great wooden idiot.",
-            "Saga: He let me think... He was going to let me hate him. For ever. Rather than say it.",
-            "Saga: Kotte. We're building that bridge. Nine logs. There are dead trees here too. GO!").For(TellSaga);
-        Cast.Saga.Chat("Nine logs! Roll, Kotte, roll!");
+            "Kotte: The fire was on its way over the bridge. Bo cut it down to keep it away from you.",
+            "Saga: ...Oh.",
+            "Saga: I only saw the axe. I thought he didn't want me over there.",
+            "Kotte: He thinks it's his fault that you got stuck here.",
+            "Saga: It isn't. I want to tell him that myself. Will you help us build a new bridge?",
+            "Saga: It takes nine logs. There are burnt trees on this island too.").For(TellSaga);
+        Cast.Saga.Chat("Nine logs, down where the old bridge was.");
 
         yield return new BringLogs("Bring logs to the broken bridge", "Press {use} to put down the logs", LogsForBridge, sign.transform.position).For(MendTheBridge);
         bridge.Toggle();
@@ -48,8 +46,8 @@ public partial class Story
         yield return new Scene(TwinsMeet);
         if (Restoring) PlaceTwinsTogether();
         Learned("twins are friends");
-        Cast.Bo.Chat("She painted the mill. Blue. I said I hated it. I don't.", "Best bridge I've made. Five legs.");
-        Cast.Saga.Chat("He cried. He says it was sawdust.", "I'm painting the bridge. Every plank a new colour. Bo hasn't noticed yet.");
+        Cast.Bo.Chat("This bridge is staying where it is.", "We have breakfast together now. Saga burns the toast.");
+        Cast.Saga.Chat("Bo comes over for breakfast. He brings his own spoon.", "I'm going to paint the bridge. I just haven't picked a colour.");
     }
 
     private static readonly Vector3 BridgeEnd = new(-92f, 0f, 116f);
@@ -84,14 +82,14 @@ public partial class Story
 
         Cue("ember");
         yield return Say(
-            "Saga: You cut my bridge.",
-            "Bo: I did.",
-            "Saga: You could have said why.",
-            "Bo: Would you have listened?",
-            "Saga: No. I'd have run across it to argue.",
-            "Bo: Well then.",
-            "Saga: Come here, you stupid plank.",
-            "Bo: Mind the paint. ...Sis. I missed you.");
+            "Bo: Hello, Saga.",
+            "Saga: Hello. Kotte told me what happened.",
+            "Bo: I should have come and told you myself.",
+            "Saga: There wasn't a bridge.",
+            "Bo: ...No. That's true.",
+            "Saga: I was so scared, Bo.",
+            "Bo: So was I.",
+            "Saga: Come on. I want to show you my new trees.");
         Cheer(.3f);
         yield return Pause(1.5f);
         EndCue(20f);

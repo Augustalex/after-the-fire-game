@@ -61,12 +61,12 @@ public static class Cast
         "Looks after me, and the pot. Has seen forty winters and says that none of them was as cold as people claim.");
 
     public static readonly Person Bo = Create("Bo", .9f, .5f, .2f, .65f,
-        "The carpenter. Says little, builds much, and grumbles while he does it. Saga's twin, half an hour older.",
+        "The carpenter. Says little and builds a lot. Saga's twin brother, half an hour older.",
         "Smoke is coming from Carpenter's Island.");
 
     public static readonly Person Saga = Create("Saga", .65f, .45f, 1f, 1.1f,
-        "The painter. Paints the sun all winter, because somebody has to. Bo's twin. They aren't talking.",
-        "Somebody used to paint on the cliff in the west.");
+        "The painter. Paints the sun all winter. Bo's twin sister. They haven't talked since the night of the fire.",
+        "The cliff north of Carpenter's Island is burning. That's where Bo's twin sister lives.");
 
     public static readonly Person Tuva = Create("Tuva", .35f, .8f, .45f, 1.75f,
         "Boss of Tiny Hill, and chief of the gang. Saw something fall from the sky. Nobody else believes it.",

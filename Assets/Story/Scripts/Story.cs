@@ -155,13 +155,13 @@ public partial class Story : MonoSingleton<Story>
         _quests.Add(new Quest("carpenter", "The Carpenter", CarpenterChapter())
         {
             Goal = "Help Bo build again", Friend = Cast.Bo,
-            Why = "Bo's workshop burned down. He says that he is fine. He isn't.",
+            Why = "Bo's workshop burned down, and the mill with it.",
             Plan = new[] {SaveTheTrees, FindTheToolbox, BuildAWorkbench, MendTheTrack, PlantAForest}
         });
         _quests.Add(new Quest("gallery", "The Gallery", GalleryChapter())
         {
             Goal = "Give Saga colours again", Friend = Cast.Saga,
-            Why = "Forty paintings went up in smoke. And why won't Saga talk about Bo?",
+            Why = "All of Saga's paintings burned, and the bridge to Bo's island is gone.",
             Plan = new[] {SaveTheTrees, DrawASun, MakeASnowman, PlantAForest}
         });
         _quests.Add(new Quest("hill", "Tiny Hill", TinyHillChapter())
@@ -170,10 +170,10 @@ public partial class Story : MonoSingleton<Story>
             Why = "Tuva is all alone on the hill, and saw something fall from the sky.",
             Plan = new[] {SaveTheTrees, WinTheRace, HitTheTargets, JumpTheHoop, FindTheRedLight, PlantAForest}
         });
-        _quests.Add(new Quest("twins", "Two Letters", LetterChapter())
+        _quests.Add(new Quest("twins", "The Bridge", LetterChapter())
         {
             Goal = "Bring the twins together", Friend = Cast.Bo,
-            Why = "Somebody cut the bridge between the twins, on the night of the fire.",
+            Why = "Bo cut down the bridge between the twins on the night of the fire. Saga wants to know why.",
             Plan = new[] {TakeTheLetter, TellSaga, MendTheBridge}
         });
         _quests.Add(new Quest("mountain", "Mt. Winter", MountainChapter())

@@ -43,8 +43,8 @@ public partial class Story
 
         Cast.Maj.Chat("Slowly. As if you were carrying soup.");
         Cast.Tuva.Chat("The red light went EAST! I saw it! I'd come along, but my nose froze shut.");
-        Cast.Bo.Chat("Nothing will burn. I've tried everything but the bridge.");
-        Cast.Saga.Chat("Blue. Everything is blue. I used to like blue.");
+        Cast.Bo.Chat("Nothing will burn. Not even the dry wood.");
+        Cast.Saga.Chat("I can't paint. The water has frozen.");
         Cast.Ture.Chat("A faint glow to the east, below the mountain. My ink has frozen, so I'll have to remember it.");
 
         var hollow = NaturalGround(HollowSpot.x, HollowSpot.y);
@@ -81,10 +81,10 @@ public partial class Story
                 "Ember: You're the one with the big eye! You always waved.", "Ture: You saw that? ...I'll come along. I'll bring the good hat."},
             new[] {"Tuva: THE RED LIGHT! I KNEW IT! Hi! Hi! I'm Tuva! Do you want to be in my gang?",
                 "Ember: What does a gang do?", "Tuva: It holds together. Come on, I know a short cut. It's longer, but there are jumps."},
-            new[] {"Saga: Hold still. That colour. I've been trying to mix that colour for twenty years.",
-                "Ember: I burned your paintings.", "Saga: They were practice, darling. YOU are the sun."},
-            new[] {"Bo: So you're the one who burned my workshop.", "Ember: I'm sorry...",
-                "Bo: Hmph. Was a draughty old thing anyway. Sit by the hearth. I made it a bit bigger than I needed to."}
+            new[] {"Saga: So that's what you look like. What a beautiful colour.",
+                "Ember: I burned your paintings. I'm sorry.", "Saga: I've started on new ones. Come and sit down. You must be freezing."},
+            new[] {"Bo: So it was you who burned down my workshop.", "Ember: I'm sorry...",
+                "Bo: It was draughty anyway. Sit by the hearth. I made it a bit bigger than I needed to."}
         };
         var names = new[] {"below Mt. Winter", "at Tiny Hill", "at the Gallery", "at Carpenter's Island"};
         for (var i = 0; i < Hearths.Length; i++)

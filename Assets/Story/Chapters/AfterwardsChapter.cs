@@ -118,9 +118,9 @@ public partial class Story
         yield return CutTo(pot + new Vector3(-3.5f, 3.2f, -9.5f), pot + new Vector3(-2f, .7f, 0f), new Vector3(-.05f, .03f, -.03f));
         yield return Say(
             "Maj: Well, that was the winter, that was. And now there's no stew left. Off with you all!",
-            "Bo: There's a door at my place that has waited since autumn. It's not a door until it's hung.");
+            "Bo: I should get home. I have a door to hang.");
         yield return RollOff(Cast.Bo, new Vector2(-14f, 8f));
-        yield return Say("Saga: And I have forty paintings to paint again. Better ones. Wait for me, you plank!");
+        yield return Say("Saga: Wait, I'm coming with you! I have forty paintings to paint again.");
         yield return RollOff(Cast.Saga, new Vector2(-14f, 11f));
         yield return Say("Tuva: LAST ONE HOME IS A ROTTEN CONE!");
         yield return RollOff(Cast.Tuva, new Vector2(13f, 12f), 1.5f);
@@ -153,15 +153,15 @@ public partial class Story
     private IEnumerable<Step> PineChapter()
     {
         yield return When("everybody is home");
-        Cast.Bo.Chat("Fourteen nails in one board. That's not a board any more. That's a hedgehog.");
+        Cast.Bo.Chat("I'm out of the right kind of wood.");
         yield return new Talk(Cast.Bo, "Visit Bo at the workshop",
-            "Bo: Kotte. Good. I need wood.",
+            "Bo: Hello, Kotte. I need some wood.",
             "Kotte: You have a whole forest now!",
-            "Bo: Too heavy. I need the LIGHT kind. There's one giant pine, deep in the snow desert. South, where nobody lives.",
-            "Bo: The wood weighs nothing. You could put it on a cloud. My father put up flags, so that he'd find it again.",
+            "Bo: It's too heavy for this. There's a giant pine far out in the snow desert, south of Home. Its wood weighs almost nothing.",
+            "Bo: My father put up flags, so that he could find it again.",
             "Kotte: What are you building?",
-            "Bo: ...Hm? What? Look at the time. Bring five logs. And a BIG ball. It doesn't fall for a small one.").For(FollowTheTrail);
-        Cast.Bo.Chat("South of Home, and then along the flags. If you see no flag, you've gone wrong. That's how flags work.");
+            "Bo: You'll see. Bring five logs. And take a BIG ball, or it won't fall.").For(FollowTheTrail);
+        Cast.Bo.Chat("Go south from Home, and then follow the flags.");
 
         yield return new FollowFlags("Follow the flags into the snow desert", Trail).For(FollowTheTrail);
         var foot = NaturalGround(PineSpot.x, PineSpot.y);
@@ -181,11 +181,11 @@ public partial class Story
         Props.Add("GiantPine", seedling, 0f, .045f);
 
         yield return new Talk(Cast.Bo, "Bring the light wood to Bo",
-            "Bo: There. Hold it. Feels like holding nothing, doesn't it?",
-            "Kotte: It's lovely. What is it going to be?",
-            "Bo: Crooked, if you keep talking. Off you go. And don't tell Saga I asked for cloth. ...I mean, I didn't. Ask.").For(BringTheWood);
+            "Bo: That's the right kind. Feel how light it is.",
+            "Kotte: What is it going to be?",
+            "Bo: It's a surprise. Saga is making the cloth for it. ...Forget that I said that.").For(BringTheWood);
         Construct("KiteFrame", FrameSpot, 200f, 1.1f, .3f, 1.6f);
-        Cast.Bo.Chat("That? That's a... coat hanger. For a very wide coat.", "Don't touch it. It's drying.");
+        Cast.Bo.Chat("That? It's a coat hanger. A big one.", "Don't touch it. The glue is drying.");
         Learned("kite frame");
     }
 
@@ -220,13 +220,13 @@ public partial class Story
         yield return When("everybody is home");
         Cast.Saga.Chat("I'm painting the sun again. It has a nose now.");
         yield return new Talk(Cast.Saga, "Visit Saga at the Gallery",
-            "Saga: Darling! Shut your eyes. What colour is missing?",
-            "Kotte: I can't see anything. My eyes are shut.",
-            "Saga: VIOLET! There was one violet tree in the whole world. The last cone from it blew away to the west, years ago.",
-            "Saga: But it sings. All violet things do, very softly. Go west and listen. The closer you get, the faster it sings.",
+            "Saga: Kotte! You're just the one I need. I'm missing a colour.",
+            "Kotte: Which one?",
+            "Saga: Violet. There used to be a violet tree. Its last cone blew away to the west, years ago.",
+            "Saga: Those cones sing, but very softly. Go west and listen. The closer you get, the faster it sings.",
             "Kotte: And then I plant it here?",
-            "Saga: And then I'll have violet. For a... for no reason. Is that the time? Shoo!").For(HearTheSong);
-        Cast.Saga.Chat("Don't look for it. LISTEN. Looking is for paintings.");
+            "Saga: Yes, please. I need the colour for something. I can't tell you what.").For(HearTheSong);
+        Cast.Saga.Chat("You have to listen for it. It's under the snow.");
 
         yield return new Listen("Listen for the singing cone, far to the west", SongSpot, SongArea).For(HearTheSong);
         yield return new DigUp("Dig up what sings", "VioletCone", SongSpot.x, SongSpot.y, 1.2f).For(HearTheSong);
@@ -237,11 +237,11 @@ public partial class Story
         if (Restoring) GrowViolets(spot);
 
         yield return new Talk(Cast.Saga, "Talk to Saga",
-            "Saga: Look at it. LOOK at it! I've waited all my life for that colour, and it was just lying there, singing.",
+            "Saga: That's it. That's exactly the colour.",
             "Kotte: Are you crying?",
-            "Saga: It's turpentine. Now leave me. I have a very large piece of cloth to dye. For no reason whatsoever.").For(PlantTheCone);
-        Cast.Saga.Chat("The cloth is wet. No, you can't see it. No, it's nothing. Yes, it's violet.",
-            "If you stand below it when the wind blows, you'll be violet too.");
+            "Saga: A little. Now I have some cloth to dye, and you're not allowed to look.").For(PlantTheCone);
+        Cast.Saga.Chat("The cloth is still wet. No peeking.",
+            "Stand under the tree when the wind blows, and you'll turn violet too.");
         Learned("kite cloth");
     }
 
@@ -399,12 +399,12 @@ public partial class Story
     {
         yield return When("kite frame", "kite cloth", "kite string", "warm air");
         yield return new Talk(Cast.Bo, "Bo wants to show you something",
-            "Bo: There you are. Stand there. Eyes shut.", "Bo: Not like that. SHUT.", "Bo: ...SAGA! They're here!").For(LearnToFly);
+            "Bo: There you are. Close your eyes.", "Bo: No peeking.", "Bo: Saga! Kotte is here!").For(LearnToFly);
         yield return new Scene(ThePresent).For(LearnToFly);
         if (Restoring) TakeDownTheFrame();
         Teach(Skill.Kite);
-        Cast.Bo.Chat("Fourteen knots. It'll hold. I tested it with an anvil.");
-        Cast.Saga.Chat("Violet against the blue. I KNEW it. I'm going to need a bigger canvas.");
+        Cast.Bo.Chat("I tied fourteen knots. It'll hold.");
+        Cast.Saga.Chat("It looks so good against the blue. I'm going to paint it.");
         Cast.Tuva.Chat("I DIDN'T TELL! I almost told! It was the hardest thing I've EVER done!");
         yield return new StayUp("Jump off something high, and hold {jump}", 2.5f).For(LearnToFly);
 
@@ -452,8 +452,8 @@ public partial class Story
         var from = Props.Ground(bo.x + 2f, bo.z + 13f);
         Arrive(Cast.Saga, Props.Ground(bo.x + 1.1f, bo.z + 2.3f), player, from, 2f);
         yield return Pause(2.3f);
-        yield return Say("Saga: Is it time? Tell me it's time. I haven't slept.",
-            "Kotte: Light wood. Violet cloth. A very long string. And the winds... Is it...");
+        yield return Say("Saga: Have you shown it yet? I ran all the way!",
+            "Kotte: Light wood. Violet cloth. A very long string. Is it...");
 
         // The side with the sun on it faces the camera.
         var frame = TakeDownTheFrame();
@@ -469,16 +469,15 @@ public partial class Story
         for (var i = 0; i < 4; i++) Firework.Sparkle(above + UnityEngine.Random.insideUnitSphere, i, 18, 1.5f);
         var hovering = StartCoroutine(Hover());
         yield return Pause(1.4f);
-        yield return Say("Kotte: It's a kite.", "Saga: It's a KITE! It's violet! I painted it nine times!",
-            "Bo: You gave us our islands back, Kotte. One tree at a time. All of us thought that you should get to see them.",
-            "Bo: All at once. From above.");
+        yield return Say("Kotte: It's a kite!", "Saga: Bo built it, and I dyed the cloth.",
+            "Bo: You planted all those trees, Kotte. We thought that you should get to see them from above.");
         StopCoroutine(hovering);
         Sounds.Vary("whoosh", .4f);
         var landed = false;
         Props.Fly(kite.transform, PlayerPosition + Vector3.up, kite.transform.rotation, .8f, 1f, () => landed = true, Vector3.one * .3f);
         while (!landed) yield return null;
         Destroy(kite);
-        yield return Say("Bo: Hold on tight. And drop your snow if you sink. Snow is heavy.");
+        yield return Say("Bo: Hold on tight. If you sink, drop your snow. It's heavy.");
 
         // Past the windmill, not into its wall.
         FindFirstObjectByType<SnowCamera>().Face(40f);
