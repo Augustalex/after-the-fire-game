@@ -39,7 +39,7 @@ public class Mood : MonoBehaviour
     private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
     private Light _sun;
-    private Material _sky;
+    private MeshRenderer _sky;
     private ParticleSystem _snowfall;
     private ParticleSystem _gale;
     private ParticleSystem _stars;
@@ -99,7 +99,7 @@ public class Mood : MonoBehaviour
                 _sun = light;
         foreach (var renderer in FindObjectsByType<MeshRenderer>())
             if (renderer.name == "InvertCube")
-                _sky = renderer.material;
+                _sky = renderer;
         _snowfall = CreateSnowfall(flake);
         _gale = CreateGale();
         _stars = CreateStars();
@@ -159,10 +159,30 @@ public class Mood : MonoBehaviour
         if (seconds <= 0f) Update();
     }
 
+    /// How far away the haze hides everything, now and until the weather has changed.
+    private float Sight
+    {
+        get
+        {
+            const float hidden = 2.15f;
+            var thinnest = _progress < 1f ? Mathf.Min(_now.Density, _to.Density) : _now.Density;
+            return hidden / (thinnest * Mathf.Min(_haze, Haze));
+        }
+    }
+
     private void Update()
     {
-        if (_snowfall && Camera.main) MoveSnow(Camera.main.transform.position);
-        if (_stars && Camera.main) _stars.transform.position = Camera.main.transform.position;
+        Story.Streaming.Sight = Sight;
+        if (Camera.main)
+        {
+            var eye = Camera.main.transform.position;
+            if (_snowfall) MoveSnow(eye);
+            if (_stars) _stars.transform.position = eye;
+
+            // Nobody can get to the end of the sky.
+            if (_sky) _sky.transform.position = eye;
+        }
+
         if (_haze != Haze)
         {
             _haze = Mathf.MoveTowards(_haze, Haze, Time.deltaTime * .6f);
@@ -199,7 +219,7 @@ public class Mood : MonoBehaviour
         RenderSettings.ambientSkyColor = look.Ambient;
         RenderSettings.ambientEquatorColor = look.Ambient * .85f;
         RenderSettings.ambientGroundColor = look.Ambient * .6f;
-        if (_sky) _sky.SetColor(BaseColor, look.Fog);
+        if (_sky) _sky.material.SetColor(BaseColor, look.Fog);
         if (_sun)
         {
             _sun.color = look.Light;

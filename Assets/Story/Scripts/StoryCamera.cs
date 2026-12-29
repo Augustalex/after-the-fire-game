@@ -16,7 +16,7 @@ public partial class Story
 
     private Viewpoint _view;
 
-    private static WorldStreamingSystem Streaming =>
+    public static WorldStreamingSystem Streaming =>
         World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<WorldStreamingSystem>();
 
     /// The middle of the snow that is loaded.

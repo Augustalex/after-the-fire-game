@@ -103,7 +103,7 @@ public partial class Story : MonoSingleton<Story>
         var landscape = FindFirstObjectByType<ProceduralLandscapeGenerator>();
         while (!landscape.IsReady()) yield return null;
         FindFirstObjectByType<SnowCamera>().Mountain = (new Vector3(154f, 0f, -130f), 75f, 70.5f);
-        FarSnow.Create(transform, landscape.terrainTemplate.GetComponentInChildren<MeshRenderer>().sharedMaterial, landscape.viewDistance);
+        FarSnow.Create(transform, landscape.terrainTemplate.GetComponentInChildren<MeshRenderer>().sharedMaterial);
         Begin(SaveGame.Loaded);
         foreach (var island in _islands.Values) Smoke.RiseFrom(island);
         while (GameWorld.GetPlayer<Player>().InIntro) yield return null;

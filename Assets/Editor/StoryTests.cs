@@ -7,6 +7,7 @@ using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Items = AfterTheFire.Inventory;
+using PlayerInput = AfterTheFire.PlayerInput;
 using static PlayBot;
 
 /// Plays each chapter from beginning to end. A chapter starts from a saved game in which the earlier ones are done.
@@ -27,6 +28,7 @@ public class StoryTests
             ("mountain", Done), ("stew", Done)),
         nameof(EverybodyGoesHome) or nameof(GiantPineCanBeFelled) or nameof(VioletTreeGrows) or nameof(GreatRaceCanBeWon) or
             nameof(StarsCanBeCaught) => Everything(),
+        nameof(NothingAppearsWhileFlying) => Everything(("pine", Done), ("violet", Done), ("race", Done), ("stars", Done), ("kite", Done)),
         nameof(KiteCanBeFlown) => Everything(("pine", Done), ("violet", Done), ("race", Done), ("stars", Done)),
         nameof(BridgeIsBuiltWhenThePlayerSaysSo) => Save(("home", Done), ("carpenter", Done), ("gallery", Done), ("hill", Done),
             ("twins", 3)),
@@ -241,6 +243,47 @@ public class StoryTests
         yield return Finish("kite");
         Assert.IsTrue(Quest("kite").IsDone);
         Assert.IsTrue(Story.Instance.CanFly);
+    }
+
+    /// Whatever stands on the snow has to be there before the haze lets anybody see it.
+    [UnityTest, Timeout(300000)]
+    public IEnumerator NothingAppearsWhileFlying()
+    {
+        // Spring takes a while to get here.
+        yield return Seconds(8f);
+        yield return BecomeBall();
+        var known = new System.Collections.Generic.HashSet<Unity.Entities.Entity>();
+        var closest = float.MaxValue;
+        var come = 0;
+        MoveBall(new float3(-60f, 60f, 100f), new float3(16f, 0f, 9f), 1f);
+        for (var (start, end) = (Time.time + 1f, Time.time + 10f); Time.time < end;)
+        {
+            // The first second is for loading the world where the flight begins.
+            var first = Time.time < start;
+            using (var query = Entities.CreateEntityQuery(typeof(AfterTheFire.WildTree), typeof(Unity.Transforms.LocalTransform)))
+            using (var trees = query.ToEntityArray(Unity.Collections.Allocator.Temp))
+                foreach (var tree in trees)
+                {
+                    if (!known.Add(tree) || first) continue;
+                    come++;
+                    var place = Entities.GetComponentData<Unity.Transforms.LocalTransform>(tree).Position;
+                    closest = math.min(closest, math.distance(place.xz, Position.xz));
+                }
+
+            Press((ref PlayerInput i) =>
+            {
+                i.Move = new float2(.87f, .49f);
+                i.Jump = true;
+            });
+            yield return null;
+        }
+
+        var sight = Story.Streaming.Sight;
+        Debug.Log($"TEST flying: {come} new trees, the closest {closest:0} m away, and one can see {sight:0} m");
+        Assert.IsTrue(Kite.IsFlying, $"They should still be in the air, not at {Position}");
+        Assert.Greater(sight, 150f, "The air should be clear in spring");
+        Assert.Greater(come, 0, "There should be more trees further on");
+        Assert.Greater(closest, sight - 5f);
     }
 
     [UnityTest, Timeout(300000)]

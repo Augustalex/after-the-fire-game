@@ -52,7 +52,8 @@ public class SmoothTests
         var places = Object.FindObjectsByType<global::Island>().OrderBy(i => i.name)
             .Select(i => (i.name, place: (float3) i.trees[0].transform.position)).ToList();
         places.Insert(0, ("Home", new float3(4f, 0f, -20f)));
-        var tiny = Entities.CreateEntityQuery(typeof(IslandContent), typeof(LocalTransform)).ToComponentDataArray<LocalTransform>(Allocator.Temp);
+        var tiny = Entities.CreateEntityQuery(typeof(IslandContent), typeof(LocalTransform)).ToComponentDataArray<LocalTransform>(Allocator.Temp)
+            .OrderBy(island => math.length(island.Position.xz)).ToArray();
         for (var i = 0; i < math.min(3, tiny.Length); i++) places.Add(($"Tiny island {i}", tiny[i].Position));
 
         var log = new StringBuilder();

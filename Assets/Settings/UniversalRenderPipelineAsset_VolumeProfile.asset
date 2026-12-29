@@ -15,19 +15,19 @@ MonoBehaviour:
   active: 1
   maxShadowDistance:
     m_OverrideState: 1
-    m_Value: 100
+    m_Value: 140
   cascadeCount:
     m_OverrideState: 1
     m_Value: 4
   cascadeSplit0:
     m_OverrideState: 1
-    m_Value: 0.067
+    m_Value: 0.048
   cascadeSplit1:
     m_OverrideState: 1
-    m_Value: 0.2
+    m_Value: 0.143
   cascadeSplit2:
     m_OverrideState: 1
-    m_Value: 0.467
+    m_Value: 0.333
   cascadeBorder0:
     m_OverrideState: 1
     m_Value: 0
@@ -39,7 +39,7 @@ MonoBehaviour:
     m_Value: 0
   lastCascadeBorder:
     m_OverrideState: 1
-    m_Value: 0.1
+    m_Value: 0.35
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0

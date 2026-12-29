@@ -16,6 +16,7 @@ public class GreenTrees : MonoBehaviour
     public static GameObject Cone { get; private set; }
 
     private Transform[] _cones;
+    private Vector3 _size;
     private float _next;
 
     public static void Create(GameObject cone)
@@ -32,7 +33,7 @@ public class GreenTrees : MonoBehaviour
         cone.SetParent(transform);
         cone.gameObject.AddComponent<MeshFilter>().sharedMesh = look.GetComponent<MeshFilter>().sharedMesh;
         cone.gameObject.AddComponent<MeshRenderer>().sharedMaterials = look.sharedMaterials;
-        cone.localScale = look.transform.lossyScale * Size;
+        _size = look.transform.lossyScale * Size;
         cone.gameObject.SetActive(false);
         return cone;
     }
@@ -45,9 +46,9 @@ public class GreenTrees : MonoBehaviour
         using var query = GameWorld.Entities.CreateEntityQuery(typeof(AfterTheFire.WildTree), typeof(LocalTransform));
         using var trees = query.ToComponentDataArray<AfterTheFire.WildTree>(Allocator.Temp);
         using var places = query.ToComponentDataArray<LocalTransform>(Allocator.Temp);
-        return Enumerable.Range(0, trees.Length).Where(i => IsRipe(trees[i]))
+        return Enumerable.Range(0, trees.Length)
+            .Where(i => ((Vector3) places[i].Position - from).sqrMagnitude < reach * reach && IsRipe(trees[i]))
             .Select(i => ((Vector3) places[i].Position, (Quaternion) places[i].Rotation))
-            .Where(tree => (tree.Item1 - from).sqrMagnitude < reach * reach)
             .OrderBy(tree => (tree.Item1 - from).sqrMagnitude).ToArray();
     }
 
@@ -72,11 +73,18 @@ public class GreenTrees : MonoBehaviour
     private void Update()
     {
         if (!GameWorld.IsAlive || (_next -= Time.deltaTime) > 0f) return;
-        _next = .2f;
+        _next = .1f;
         var i = 0;
-        foreach (var (place, turn) in Ripe(GameWorld.GetPlayer<LocalTransform>().Position, Reach).Take(_cones.Length / Cones))
+        Vector3 player = GameWorld.GetPlayer<LocalTransform>().Position;
+        var ripe = Ripe(player, Reach);
+
+        // They grow as the player comes closer, so that none of them appears or disappears.
+        var trees = _cones.Length / Cones;
+        var end = ripe.Length > trees ? (ripe[trees].place - player).magnitude : Reach;
+        foreach (var (place, turn) in ripe.Take(trees))
             for (var k = 0; k < Cones; k++, i++)
             {
+                _cones[i].localScale = _size * Mathf.Clamp01((end - (place - player).magnitude) / 8f);
                 var way = turn * Quaternion.Euler(0f, k * 97f, 0f) * Vector3.forward;
                 _cones[i].SetPositionAndRotation(place + way * (.6f + .15f * (k % 2)) + Vector3.up * (3f + .5f * k),
                     Quaternion.Euler(170f, k * 70f, 12f));

@@ -57,6 +57,8 @@ public class SkyQuad : MonoBehaviour
 
     private void SetAlpha(float alpha)
     {
+        // Even a transparent sky leaves a trace of itself in the haze.
+        _meshRenderer.enabled = alpha > 0f;
         var newMaterial = _meshRenderer.materials[0];
         var currentColor = newMaterial.GetColor("_BaseColor");
         newMaterial.SetColor("_BaseColor",

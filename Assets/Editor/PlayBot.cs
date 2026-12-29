@@ -37,7 +37,11 @@ public static class PlayBot
         Directory.CreateDirectory(SaveGame.Folder);
         if (start != null) File.WriteAllText(Path.Combine(SaveGame.Folder, "story.json"), JsonUtility.ToJson(start));
         EditorSceneManager.OpenScene("Assets/Scenes/_Main.unity");
-        UnityEngine.Object.FindFirstObjectByType<ProceduralLandscapeGenerator>().seed = 7;
+        var landscape = UnityEngine.Object.FindFirstObjectByType<ProceduralLandscapeGenerator>();
+        landscape.seed = 7;
+
+        // Or else it is forgotten when the game starts, and every run gets a world of its own.
+        UnityEditor.EditorUtility.SetDirty(landscape);
     }
 
     public static IEnumerator WaitForStart()

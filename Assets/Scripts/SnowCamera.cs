@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using AfterTheFire;
 using Unity.Collections;
 using Unity.Entities;
@@ -150,13 +151,19 @@ public class SnowCamera : MonoBehaviour
         using var bounds = query.ToComponentDataArray<WorldRenderBounds>(Allocator.Temp);
         float3 eye = transform.position;
         float3 ahead = eye + (float3) transform.forward * 2.5f;
+        foreach (var tree in _hidden)
+            if (entities.Exists(tree))
+                entities.SetComponentEnabled<MaterialMeshInfo>(tree, true);
+        _hidden.Clear();
         for (var i = 0; i < trees.Length; i++)
         {
-            var isSeen = !IsInside(bounds[i].Value, eye) && !IsInside(bounds[i].Value, ahead);
-            if (entities.IsComponentEnabled<MaterialMeshInfo>(trees[i]) != isSeen)
-                entities.SetComponentEnabled<MaterialMeshInfo>(trees[i], isSeen);
+            if (!IsInside(bounds[i].Value, eye) && !IsInside(bounds[i].Value, ahead)) continue;
+            entities.SetComponentEnabled<MaterialMeshInfo>(trees[i], false);
+            _hidden.Add(trees[i]);
         }
     }
+
+    private readonly List<Entity> _hidden = new();
 
     private static bool IsInside(AABB tree, float3 point) =>
         math.abs(point.y - tree.Center.y) < tree.Extents.y &&

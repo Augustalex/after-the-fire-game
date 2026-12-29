@@ -47,7 +47,7 @@ namespace AfterTheFire
         private int2 _detailCenter = int.MaxValue;
         private int _detailTiles;
 
-        private struct LiveTile
+        public struct LiveTile
         {
             public Entity Entity;
             public Mesh Mesh;
@@ -58,7 +58,13 @@ namespace AfterTheFire
 
         /// Height, base and packing of tiles that were changed and then left behind.
         private readonly Dictionary<int2, ushort[]> _tracks = new();
-        private readonly HashSet<int2> _visited = new();
+
+        /// Squares whose tiny island, sign or hedgehog is there already.
+        private readonly HashSet<int2> _furnished = new();
+        private readonly List<int2> _bare = new();
+        private int2 _contentCenter = int.MaxValue;
+        private float _contentReach;
+
         private readonly HashSet<int2> _iceCells = new();
         private readonly List<float3> _reserved = new();
         private readonly Stack<(Mesh mesh, BatchMeshID id)> _spareMeshes = new();
@@ -70,6 +76,14 @@ namespace AfterTheFire
         private readonly Queue<(BlobAssetReference<Collider> collider, double since)> _released = new();
 
         public int LoadedTiles => _tiles.Count;
+
+        /// The tiles that are drawn, and a number that changes whenever they do.
+        public Dictionary<int2, LiveTile>.KeyCollection Tiles => _tiles.Keys;
+        public int TilesVersion { get; private set; }
+        public bool HasTile(int2 tile) => _tiles.ContainsKey(tile);
+
+        /// Metres that one can see through the haze. Whatever stands on the snow is there before it comes into sight.
+        public float Sight { get; set; }
 
         /// Loads the world around this place instead of around the player, for looking at something far away.
         public float3? Focus { get; set; }
@@ -102,7 +116,9 @@ namespace AfterTheFire
             CompleteDependency();
             UnloadTiles(int.MaxValue / 2, 0);
             _tracks.Clear();
-            _visited.Clear();
+            _furnished.Clear();
+            _contentCenter = int.MaxValue;
+            Sight = 0f;
             _iceCells.Clear();
             _reserved.Clear();
             _iceCenter = int.MaxValue;
@@ -151,6 +167,7 @@ namespace AfterTheFire
             LoadIce(position, world);
             UnloadTiles(center, world.ViewDistance + UnloadMargin);
             LoadTiles(center, world);
+            LoadContents(position.xz, world);
             ChooseDetail(center);
             FurnishIslands(world, physics);
         }
@@ -192,10 +209,7 @@ namespace AfterTheFire
             for (var i = 0; i < count; i++)
                 AddTile(entities[i], tiles[i], colliders[i],
                     vertices.GetSubArray(i * SnowMesh.VertexCount, SnowMesh.VertexCount));
-
-            for (var i = 0; i < count; i++)
-                if (_visited.Add(tiles[i]))
-                    AddContents(tiles[i], world);
+            TilesVersion++;
         }
 
         /// Close to the player every vertex is drawn.
@@ -311,6 +325,7 @@ namespace AfterTheFire
             }
 
             if (far.Count == 0) return;
+            TilesVersion++;
 
             // Heights reach one tile further than the meshes.
             ref var field = ref SystemAPI.GetSingletonRW<SnowField>().ValueRW;
@@ -352,13 +367,48 @@ namespace AfterTheFire
 
         // ---- Islands, signs and hedgehogs ---------------------------------------------------------
 
+        /// Furnishes the closest squares first, a few in every frame.
+        private void LoadContents(float2 around, in WorldSettings world)
+        {
+            const float size = TilesPerSquare * SnowField.TileSize;
+            const int perFrame = 12;
+
+            var center = (int2) math.floor(around / size);
+            var reach = math.max((world.ViewDistance + 1) * SnowField.TileSize, Sight + size);
+            if (math.any(center != _contentCenter) || reach != _contentReach)
+            {
+                (_contentCenter, _contentReach) = (center, reach);
+                _bare.Clear();
+                var squares = (int) math.ceil(reach / size) + 1;
+                var last = (int) math.ceil(SnowMath.SnowEnds / size);
+                for (var z = -squares; z <= squares; z++)
+                for (var x = -squares; x <= squares; x++)
+                {
+                    var square = center + new int2(x, z);
+                    if (math.cmax(math.abs(square)) > last || _furnished.Contains(square)) continue;
+                    var away = math.max(0, math.abs(new int2(x, z)) - 1);
+                    if (math.length(away) * size <= reach) _bare.Add(square);
+                }
+
+                _bare.Sort((a, b) => math.lengthsq(b - center).CompareTo(math.lengthsq(a - center)));
+            }
+
+            for (var i = 0; i < perFrame && _bare.Count > 0; i++)
+            {
+                var square = _bare[^1];
+                _bare.RemoveAt(_bare.Count - 1);
+                if (_furnished.Add(square)) AddContents(square, world);
+            }
+
+            IsReady &= _bare.Count == 0;
+        }
+
         /// As far as there is snow, every square of 40 m has a tiny island, or now and then a sign or a hedgehog. The seed alone decides what goes
         /// where, so the world is the same however the player travels through it.
-        private void AddContents(int2 tile, in WorldSettings world)
+        private void AddContents(int2 square, in WorldSettings world)
         {
-            var square = (int2) math.floor((float2) tile / TilesPerSquare);
             var random = Random.CreateFromIndex(math.hash(new int3(square, (int) world.Seed)));
-            if (math.any(tile != square * TilesPerSquare + random.NextInt2(TilesPerSquare - 1))) return;
+            var tile = square * TilesPerSquare + random.NextInt2(TilesPerSquare - 1);
 
             // Nobody lives on the ice.
             var position = Origin(tile, SnowField.TileSize);
