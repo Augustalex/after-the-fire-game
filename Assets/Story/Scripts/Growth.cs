@@ -73,14 +73,14 @@ public class Growth : MonoBehaviour
         _instance.Begin(kind, new Bounds(middle, size), new[] {middle}, radius, seconds);
     }
 
-    /// Covers everything within the bounds, beginning at some places.
-    public static void Cover(Kind kind, Bounds bounds, IEnumerable<Vector3> from, float seconds)
+    /// Covers everything within the bounds, beginning at some places after a while.
+    public static void Cover(Kind kind, Bounds bounds, IEnumerable<Vector3> from, float seconds, float after = 0f)
     {
         bounds.Expand(6f);
-        _instance.Begin(kind, bounds, from.DefaultIfEmpty(bounds.center).ToArray(), float.MaxValue, seconds);
+        _instance.Begin(kind, bounds, from.DefaultIfEmpty(bounds.center).ToArray(), float.MaxValue, seconds, after);
     }
 
-    private void Begin(Kind kind, Bounds bounds, Vector3[] from, float radius, float seconds)
+    private void Begin(Kind kind, Bounds bounds, Vector3[] from, float radius, float seconds, float after = 0f)
     {
         var min = Vector2Int.Max(Vector2Int.zero, Cell(bounds.min));
         var max = Vector2Int.Min(Vector2Int.one * (Side - 1), Cell(bounds.max));
@@ -100,6 +100,7 @@ public class Growth : MonoBehaviour
 
         wave.End += Soft;
         wave.Speed = wave.End / Mathf.Max(.01f, seconds);
+        wave.Front = -wave.Speed * after;
         if (Story.Instance.Restoring || seconds <= 0f) wave.Front = wave.End;
         Paint(wave);
         if (wave.Front < wave.End) _waves.Add(wave);
@@ -162,7 +163,7 @@ public class Growth : MonoBehaviour
             Props.Pop(plant.gameObject, .7f);
             if (Time.time < _nextNote) continue;
             _nextNote = Time.time + .13f;
-            Sounds.Bell(_note++, .3f, plant.position);
+            Sounds.Bell(_note++, .22f);
         }
     }
 }

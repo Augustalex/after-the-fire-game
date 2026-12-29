@@ -14,6 +14,10 @@ public class Island : MonoBehaviour
     public Material ashMaterial;
     public Material grassMaterial;
 
+    /// Art/green_music.py has the same times: a bar for the camera to get there, and three for the green to spread.
+    private const float GreenWaits = 2.353f;
+    private const float GreenSpreads = 7.059f;
+
     public Entity Entity { get; set; }
 
     /// Ash or grass is on its way over the whole island, or already there.
@@ -44,7 +48,8 @@ public class Island : MonoBehaviour
         var bounds = islandMesh.bounds;
         var near = bounds;
         near.Expand(4f);
-        Growth.Cover(Growth.Kind.Grass, bounds, planted.Where(near.Contains), 6.5f);
+        Growth.Cover(Growth.Kind.Grass, bounds, planted.Where(near.Contains), GreenSpreads, GreenWaits);
+        if (!Story.Instance.Restoring) Story.Instance.Music.Perform("green");
     }
 
     public AfterTheFire.Island State => GameWorld.Entities.GetComponentData<AfterTheFire.Island>(Entity);

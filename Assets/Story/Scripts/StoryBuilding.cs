@@ -209,8 +209,7 @@ public partial class Story
 
     private IEnumerator GreenComesBack(global::Island island)
     {
-        // The tune is there by the time the camera is. First the last cone.
-        Cue("spring");
+        // First the last cone. The green waits until the camera is there, see Island.
         HoldPlayer(true);
         yield return Pause(.9f);
         var bounds = island.islandMesh.bounds;
@@ -235,9 +234,12 @@ public partial class Story
         Mood.Haze = Mathf.Max(.25f, .4f * Mathf.Min(1f, 22f / size));
         yield return TravelTo(from, middle, Vector3.Cross(Vector3.up, way) * 1.1f + Vector3.up * .25f, 1.8f);
         for (var t = 0f; t < 3f && !island.IsGreen && !Dialogue.AutoAdvance; t += Time.deltaTime) yield return null;
-        for (var t = 0f; t < 9f && Growth.IsBusy && !Dialogue.AutoAdvance; t += Time.deltaTime) yield return null;
-        yield return Pause(1.3f);
+        for (var t = 0f; t < 11f && Growth.IsBusy && !Dialogue.AutoAdvance; t += Time.deltaTime) yield return null;
+
+        // The big chord: the whole island is green.
+        foreach (Transform sapling in island.successObjects.transform)
+            Firework.Sparkle(sapling.position + Vector3.up * 1.2f, 4, 14, 1.5f);
+        yield return Pause(3.6f);
         Mood.Haze = 1f;
-        EndCue(16f);
     }
 }

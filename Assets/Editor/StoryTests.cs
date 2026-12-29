@@ -131,27 +131,36 @@ public class StoryTests
         Assert.Greater(steps, 5, "The green should spread bit by bit");
     }
 
-    /// The main tune makes room for the one that belongs to spring, and comes back.
-    [UnityTest, Timeout(100000)]
+    /// The main tune makes room, the big chord comes when the whole island is green, and after some quiet the tune comes back.
+    [UnityTest, Timeout(240000)]
     public IEnumerator GreenHasItsOwnMusic()
     {
         var hill = Quest("hill");
         while (hill.Current is not PlantTrees) yield return Finish("hill", hill.Finished + 1);
         yield return WaitFor(() => !Story.Instance.InScene, 60f, "the scene to end");
         var main = SfxManager.Instance.GetComponentsInChildren<AudioSource>(true).First(source => source.loop);
+        var island = ((PlantTrees) hill.Current).Island;
         Assert.IsNull(Story.Instance.Music.Tune, "The main tune should play while trees are planted");
+        Assert.IsFalse(Story.Instance.Music.IsPerforming);
         Dialogue.AutoAdvance = false;
-        yield return Finish("hill", hill.Finished + 1);
-
-        // The music fades in real time.
+        // Music plays in real time.
         Time.captureFramerate = 0;
-        yield return WaitFor(() => Story.Instance.InScene, 5f, "the green to spread");
-        yield return Seconds(3f);
-        Assert.IsTrue(Growth.IsBusy, "The green should still be spreading");
-        Assert.AreEqual("spring", Story.Instance.Music.Tune);
+        yield return Finish("hill", hill.Finished + 1);
+        yield return WaitFor(() => island.IsGreen, 5f, "the last cone");
+        var began = Time.time;
+        Assert.IsTrue(Story.Instance.Music.IsPerforming, "The music should begin with the last cone");
+        yield return Seconds(2.2f);
+        Assert.IsTrue(Story.Instance.InScene, "The camera should be there before the green");
         Assert.AreEqual(0f, main.volume, "The main tune should be silent, so that the two don't clash");
-        yield return WaitFor(() => Story.Instance.Music.Tune == null, 40f, "the main tune to come back");
+        yield return WaitFor(() => !Growth.IsBusy, 12f, "the green to get everywhere");
+        Assert.AreEqual(9.41f, Time.time - began, .5f, "The big chord comes after 9.41 s, see Art/green_music.py");
+        yield return WaitFor(() => !Story.Instance.Music.IsPerforming, 25f, "the music to die away");
+        var ended = Time.time;
+        yield return WaitFor(() => main.volume > 0f, 20f, "the main tune to come back");
+        Assert.AreEqual(12f, Time.time - ended, .5f, "There should be some peace and quiet first");
         yield return Seconds(3f);
+        Assert.That(main.volume, Is.InRange(.3f, .7f), "It should come back slowly");
+        yield return Seconds(4f);
         Assert.Greater(main.volume, 0f);
     }
 

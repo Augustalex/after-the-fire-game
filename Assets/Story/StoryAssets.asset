@@ -88,6 +88,7 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 7499a77d4b1e04d91ae5827a89344357, type: 3}
   - {fileID: 8300000, guid: c023863e2a3cc43cc87917daec4e6906, type: 3}
   - {fileID: 8300000, guid: 826d044a2fc34984bd757d9b1b0e7ef0, type: 3}
+  - {fileID: 8300000, guid: cc1cebb88c06488fba65c314b2a4ae2a, type: 3}
   music:
   - {fileID: 8300000, guid: bb5121f408ffe4c108540a74cdb287cb, type: 3}
   - {fileID: 8300000, guid: 9c40d0e55de744ba6ae6d31b5d59aaf4, type: 3}

@@ -8,8 +8,8 @@ public static class Sounds
     /// Farther away than this nothing can be heard.
     private const float Reach = 70f;
 
-    /// Pitches for "grow": the notes G, A, C and D. They are in both the main tune and the one for spring.
-    private static readonly float[] Bells = {.594f, .667f, .793f, .89f, 1.188f, 1.333f};
+    /// Pitches for "grow": up and down through C, D, E, G and A, which sound good with the main tune in any order.
+    private static readonly float[] Bells = {.793f, .89f, .999f, 1.188f, 1.333f, 1.586f, 1.188f, .999f};
 
     private static AudioSource[] _voices;
     private static int _next;
@@ -39,8 +39,8 @@ public static class Sounds
     public static void Vary(string name, float volume = 1f, float pitch = 1f, Vector3? place = null) =>
         Play(name, volume, pitch * Random.Range(.9f, 1.1f), place);
 
-    /// A bell that goes with the music. Every step is a note higher, until it begins again.
-    public static void Bell(int step, float volume, Vector3? place = null) => Play("grow", volume, Bells[step % Bells.Length], place);
+    /// A bell that goes with the music, one after the other.
+    public static void Bell(int step, float volume) => Play("grow", volume, Bells[step % Bells.Length]);
 
     private static void Create()
     {
