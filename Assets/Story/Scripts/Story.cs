@@ -79,6 +79,8 @@ public partial class Story : MonoSingleton<Story>
 
     private IEnumerator Start()
     {
+        PlayTime.Playing = false;
+
         // Phones would settle for half of that.
         if (Application.isMobilePlatform) Application.targetFrameRate = 60;
         var canvas = Ui.CreateCanvas();
@@ -109,6 +111,7 @@ public partial class Story : MonoSingleton<Story>
         while (GameWorld.GetPlayer<Player>().InIntro) yield return null;
         yield return ShowTitle();
         IsReady = true;
+        PlayTime.Playing = true;
         Hud.Unfold();
         _nextSave = Time.time + SaveInterval;
     }

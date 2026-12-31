@@ -283,12 +283,9 @@ public class Journal : MonoBehaviour
             };
 
             // A phone has only one size, and its own way to leave.
-            if (!Application.isMobilePlatform)
-            {
-                options.Add(($"Full screen: {(Screen.fullScreen ? "on" : "off")}", () => Screen.fullScreen = !Screen.fullScreen));
-                options.Add(("Save and quit", Quit));
-            }
-
+            if (!Application.isMobilePlatform) options.Add(($"Full screen: {(Screen.fullScreen ? "on" : "off")}", () => Screen.fullScreen = !Screen.fullScreen));
+            options.Add(($"{PlayTime.Title}: {(PlayTime.On ? "on" : "off")}", () => PlayTime.On = !PlayTime.On));
+            if (!Application.isMobilePlatform) options.Add(("Save and quit", Quit));
             options.Add((_held > 0f ? $"Starting over {new string('.', (int) (_held * 5f))}" : "Start over (hold)", null));
             return options.ToArray();
         }
@@ -471,11 +468,14 @@ public class Journal : MonoBehaviour
 
     private (string, string) WriteSettings()
     {
-        var left = Heading("Settings") + "\n" + string.Join("\n\n", Options.Select((option, i) =>
+        var options = Options;
+        var left = Heading("Settings") + "\n" + string.Join("\n\n", options.Select((option, i) =>
             $"<link=\"{i}\">{(i == _rows[3] ? Ui.Paint("\u25ba " + option.text, Ui.Red) : "   " + option.text)}</link>"));
-        var right = Heading("Good to know") + "\nThe game saves by itself.\n\n" + (TouchControls.IsUsed ? "Tap" : "Press") +
-                    " {next} while playing to unfold the note, and again to follow another task.\n\n" +
-                    "Starting over throws away your islands and all your tracks in the snow.\n\n\n" +
+        var right = (options[_rows[3]].text.StartsWith(PlayTime.Title)
+                        ? Heading(PlayTime.Title) + $"\n{PlayTime.Note}\n\n{Ui.Paint("www.522.games/privacy", Ui.Faded)}\n\n\n"
+                        : Heading("Good to know") + "\nThe game saves by itself.\n\n" + (TouchControls.IsUsed ? "Tap" : "Press") +
+                          " {next} while playing to unfold the note, and again to follow another task.\n\n" +
+                          "Starting over throws away your islands and all your tracks in the snow.\n\n\n") +
                     Heading("Made by") + "\nArt: Johan\nCode and design: August\nMusic, sound and effects: Jonas\n" +
                     "More music: PeriTune, Kevin MacLeod, HorrorPen and Otto Halm\u00e9n";
         return (left, Ui.Keys(right));

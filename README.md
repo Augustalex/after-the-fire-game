@@ -68,4 +68,6 @@ The snow is one grid of heights (`SnowField`) that slides along with the player.
 
 Run the tests in Window > General > Test Runner, under EditMode. `StoryTests` plays every chapter to its end and climbs every island. `GameplayTests` checks the ball, the snow and the trees. `TouchTests` plays with fingers. `SmoothTests` measures how much the ball jolts on every island, and writes it to `Logs`. The tests keep away from your own saved game.
 
+`Assets/Story/Scripts/PlayTime.cs` sends how long the game is played, as `after-the-fire`. Players turn it off on the last page of Kotte's book, under Share play time. The rules are in `play/README.md` of the fttg repo.
+
 To measure performance, start a build with the environment variable `ATF_BENCHMARK` set to an output folder. It plays a scripted run and writes frame times and screenshots there. `ATF_BENCHMARK_SECONDS` sets the length.
